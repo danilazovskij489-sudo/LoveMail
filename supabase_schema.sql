@@ -1,0 +1,71 @@
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null unique,
+  display_name text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_select_authenticated" on public.profiles;
+create policy "profiles_select_authenticated" on public.profiles
+  for select to authenticated using (true);
+
+drop policy if exists "profiles_upsert_own" on public.profiles;
+create policy "profiles_upsert_own" on public.profiles
+  for insert to authenticated with check (auth.uid() = id);
+
+drop policy if exists "profiles_update_own" on public.profiles;
+create policy "profiles_update_own" on public.profiles
+  for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+
+create table if not exists public.letters (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  sender_email text not null default '',
+  recipient_email text not null default '',
+  recipient_id uuid references auth.users(id) on delete set null,
+  subject text not null default 'Письмо тебе',
+  to_name text not null default '',
+  from_name text not null default '',
+  body text not null default '',
+  photos jsonb not null default '[]'::jsonb,
+  favorite boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.letters add column if not exists sender_email text not null default '';
+alter table public.letters add column if not exists recipient_email text not null default '';
+alter table public.letters add column if not exists recipient_id uuid;
+alter table public.letters add column if not exists to_name text not null default '';
+alter table public.letters add column if not exists from_name text not null default '';
+alter table public.letters add column if not exists body text not null default '';
+alter table public.letters add column if not exists photos jsonb not null default '[]'::jsonb;
+alter table public.letters add column if not exists favorite boolean not null default false;
+alter table public.letters add column if not exists created_at timestamptz not null default now();
+alter table public.letters add column if not exists updated_at timestamptz not null default now();
+
+alter table public.letters enable row level security;
+
+drop policy if exists "letters_select_participants" on public.letters;
+create policy "letters_select_participants" on public.letters
+  for select to authenticated using (
+    auth.uid() = user_id
+    or auth.uid() = recipient_id
+    or lower(recipient_email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+
+drop policy if exists "letters_insert_own" on public.letters;
+create policy "letters_insert_own" on public.letters
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "letters_update_own" on public.letters;
+create policy "letters_update_own" on public.letters
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "letters_delete_own" on public.letters;
+create policy "letters_delete_own" on public.letters
+  for delete to authenticated using (auth.uid() = user_id);
+
+notify pgrst, 'reload schema';
