@@ -1,4 +1,4 @@
-name: Verify LoveMail static site
+name: Deploy LoveMail to GitHub Pages
 
 on:
   push:
@@ -6,18 +6,26 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
-  verify:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Verify required static files
-        run: |
-          test -f index.html
-          test -f manifest.webmanifest
-          test -f sw.js
-          test -f icon.svg
-          test -f .nojekyll
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
