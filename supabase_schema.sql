@@ -55,6 +55,37 @@ on conflict (id) do update
       display_name = coalesce(nullif(excluded.display_name, ''), public.profiles.display_name),
       updated_at = now();
 
+create or replace function public.check_registered_recipient(target_email text)
+returns table(user_id uuid, email text, display_name text)
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  norm_email text := lower(trim(coalesce(target_email, '')));
+begin
+  if norm_email = '' then
+    return;
+  end if;
+
+  return query
+  select p.id, lower(p.email), coalesce(p.display_name, '')
+  from public.profiles p
+  where lower(p.email) = norm_email
+  limit 1;
+
+  if not found then
+    return query
+    select u.id, lower(u.email), coalesce(u.raw_user_meta_data ->> 'display_name', '')
+    from auth.users u
+    where lower(u.email) = norm_email
+    limit 1;
+  end if;
+end;
+$$;
+
+grant execute on function public.check_registered_recipient(text) to authenticated;
+
 create table if not exists public.letters (
   id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,

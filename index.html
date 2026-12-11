@@ -171,6 +171,7 @@ notify pgrst, 'reload schema';`;
   let registeredUsers=[];
   let hasFavoriteCol=true,hasUpdatedAtCol=true,hasPhotosCol=true;
   let hasProfilesTable=true,feedTab="all";
+  let recipientCheckTimer=null;
   const draftKey=()=>user?`lovemail_draft_${user.id}`:"lovemail_guest_draft";
   const escapeHtml=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const plural=n=>n===1?"письмо":n>=2&&n<=4?"письма":"писем";
@@ -395,12 +396,19 @@ notify pgrst, 'reload schema';`;
   async function findRegisteredRecipient(rawEmail){
     const email=String(rawEmail||"").trim().toLowerCase();
     if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return {ok:false,reason:"Введите корректный адрес электронной почты получателя."};
-    await loadRegisteredUsers();
-    const known=registeredUsers.find(u=>u.email===email);
-    if(known)return {ok:true,email,profile:known};
     if(String(user?.email||"").trim().toLowerCase()===email){
       return {ok:true,email,profile:{id:user.id,email,display_name:user.user_metadata?.display_name||""}};
     }
+    try{
+      const {data,error}=await sb.rpc("check_registered_recipient",{target_email:email});
+      if(!error&&Array.isArray(data)&&data.length){
+        const hit=data[0];
+        return {ok:true,email:String(hit.email||email).toLowerCase(),profile:{id:hit.user_id||null,email:String(hit.email||email).toLowerCase(),display_name:hit.display_name||""}};
+      }
+    }catch{}
+    await loadRegisteredUsers();
+    const known=registeredUsers.find(u=>u.email===email);
+    if(known)return {ok:true,email,profile:known};
     if(hasProfilesTable){
       const {data,error}=await sb.from("profiles").select("id,email,display_name").ilike("email",email).limit(1);
       if(!error&&Array.isArray(data)&&data.length)return {ok:true,email,profile:data[0]};
@@ -428,6 +436,10 @@ notify pgrst, 'reload schema';`;
     const res=await findRegisteredRecipient(val);
     hint.classList.add(res.ok?"ok":"err");
     hint.textContent=res.ok?"Пользователь найден: "+res.email+(res.profile.display_name?" ("+res.profile.display_name+")":""):res.reason;
+  }
+  function scheduleRecipientHint(){
+    clearTimeout(recipientCheckTimer);
+    recipientCheckTimer=setTimeout(checkRecipientHint,350);
   }
   async function saveLetter(e){
     e.preventDefault();if(!user)return;
@@ -487,7 +499,7 @@ notify pgrst, 'reload schema';`;
   $("searchInput").oninput=renderLetters;$("favoritesFilter").onclick=()=>{showFavorites=!showFavorites;$("favoritesFilter").textContent=showFavorites?"♥ Все письма":"♡ Избранное";renderLetters()};
   $("saveProfile").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}try{const display_name=$("displayName").value.trim();const {data,error}=await sb.auth.updateUser({data:{display_name}});if(error)throw error;user=data.user;renderUserProfile(user);await syncCurrentUserProfile(user);await loadRegisteredUsers();toast("Профиль обновлён")}catch(e){toast(e.message)}};
   ["subject","body"].forEach(id=>$(id).addEventListener("input",saveDraft));
-  $("recipientEmail").addEventListener("input",()=>{saveDraft();checkRecipientHint()});
+  $("recipientEmail").addEventListener("input",()=>{saveDraft();scheduleRecipientHint()});
   $("editorOverlay").addEventListener("click",e=>{if(e.target===$("editorOverlay"))closeEditor()});
   function updateNetUI(){const badge=$("netBadge");badge.classList.toggle("offline",!navigator.onLine);$("netText").textContent=navigator.onLine?"Онлайн":"Офлайн"}
   window.addEventListener("online",async()=>{updateNetUI();toast("Интернет подключён — обновляю данные…");if(user&&sb){await syncCurrentUserProfile(user);await loadRegisteredUsers();await loadLetters();subscribeLetters()}});
