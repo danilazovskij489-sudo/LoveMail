@@ -1,4 +1,4 @@
-# LoveMail на Supabase + GitHub Pages / Netlify
+# LoveMail на Supabase + GitHub Pages / Netlify (обновление v3)
 
 ## 1. Создай проект в Supabase
 1. Зайди на https://supabase.com/ и создай новый проект.
