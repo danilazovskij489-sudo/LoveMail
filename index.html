@@ -115,6 +115,7 @@
     <div id="usersPanel" class="hidden">
       <div class="section-head"><h2>Зарегистрированные пользователи</h2><span class="count" id="usersCount">0 пользователей</span></div>
       <div class="toolbar"><input id="userSearchInput" placeholder="Поиск по имени или почте…"><button class="secondary" id="refreshUsersBtn" type="button">Обновить список</button></div>
+      <div id="usersLoadWarning" class="warn-banner hidden" role="status"></div>
       <div id="usersList" class="users-list"></div>
       <div id="usersEmpty" class="empty hidden"><div class="heart">☺</div><strong>Пользователи пока не найдены</strong><span>Зарегистрированные в LoveMail пользователи отображаются здесь.</span></div>
     </div>
@@ -262,6 +263,7 @@ notify pgrst, 'reload schema';`;
   }
   async function loadRegisteredUsers(){
     const map=new Map();
+    let warning="";
     const add=u=>{
       const email=String(u?.email||"").trim().toLowerCase();
       if(!email)return;
@@ -271,18 +273,32 @@ notify pgrst, 'reload schema';`;
     readCachedUsers().forEach(add);
     if(user?.email)add({id:user.id,email:user.email,display_name:user.user_metadata?.display_name||""});
     if(sb){
-      const {data:profiles}=await sb.from("profiles").select("id,email,display_name").limit(500);
-      if(Array.isArray(profiles)){profiles.forEach(add);hasProfilesTable=true}
-      else if(profiles) hasProfilesTable=false;
+      const {data:usersData,error:usersError}=await sb.rpc("list_registered_users");
+      if(!usersError&&Array.isArray(usersData)){
+        usersData.forEach(add);
+      }else{
+        const {data:profiles,error:profilesError}=await sb.from("profiles").select("id,email,display_name").limit(500);
+        if(Array.isArray(profiles)){profiles.forEach(add);hasProfilesTable=true}
+        if(profilesError){
+          const msg=String(profilesError.message||"");
+          if(msg.toLowerCase().includes("profiles")&&(msg.toLowerCase().includes("does not exist")||msg.toLowerCase().includes("schema cache"))){hasProfilesTable=false;updateSchemaBanner()}
+          warning="Не удалось загрузить список профилей: "+msg+". Выполните актуальный supabase_schema.sql в SQL Editor Supabase.";
+        }else if(usersError){
+          warning="Полный список аккаунтов недоступен. Выполните актуальный supabase_schema.sql в SQL Editor Supabase. Детали: "+String(usersError.message||"неизвестная ошибка");
+        }
+      }
       const {data:rows}=await sb.from("letters").select("user_id,sender_email,recipient_email,recipient_id").limit(500);
       if(Array.isArray(rows))rows.forEach(r=>{
         if(r.sender_email)add({id:r.user_id,email:r.sender_email,display_name:""});
         if(r.recipient_email)add({id:r.recipient_id,email:r.recipient_email,display_name:""});
       });
     }
+    $("usersLoadWarning").textContent=warning;
+    $("usersLoadWarning").classList.toggle("hidden",!warning);
     registeredUsers=Array.from(map.values()).sort((a,b)=>a.email.localeCompare(b.email,"ru"));
     localStorage.setItem(KNOWN_USERS_KEY,JSON.stringify(registeredUsers));
     renderRegisteredUsers();renderRecipientDatalist();
+    return !warning;
   }
   function renderRecipientDatalist(){
     const dl=$("registeredEmailsList");if(!dl)return;
@@ -486,7 +502,7 @@ notify pgrst, 'reload schema';`;
   $("resetConfigBtn").onclick=()=>{localStorage.removeItem(CONFIG_KEY);location.reload()};
   function setFeedTab(next){feedTab=next;$("tabAll").classList.toggle("active",next==="all");$("tabInbox").classList.toggle("active",next==="inbox");$("tabSent").classList.toggle("active",next==="sent");$("tabUsers").classList.toggle("active",next==="users");const users=next==="users";$("lettersPanel").classList.toggle("hidden",users);$("usersPanel").classList.toggle("hidden",!users);if(users)loadRegisteredUsers();else renderLetters()}
   $("tabAll").onclick=()=>setFeedTab("all");$("tabInbox").onclick=()=>setFeedTab("inbox");$("tabSent").onclick=()=>setFeedTab("sent");$("tabUsers").onclick=()=>setFeedTab("users");
-  $("refreshUsersBtn").onclick=async()=>{await loadRegisteredUsers();toast("Список пользователей обновлён")};
+  $("refreshUsersBtn").onclick=async()=>{const complete=await loadRegisteredUsers();toast(complete?"Список пользователей обновлён":"Список обновлён не полностью — проверьте предупреждение")};
   $("userSearchInput").oninput=renderRegisteredUsers;
   $("loginTab").onclick=()=>setAuthMode("login");$("signupTab").onclick=()=>setAuthMode("signup");
   $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim().toLowerCase(),password=$("password").value;if(authMode==="login"){const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;if(data?.user){await syncCurrentUserProfile(data.user);await loadRegisteredUsers()}}else{const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:getCleanRedirectUrl()}});if(error)throw error;if(data?.user){await syncCurrentUserProfile(data.user);await loadRegisteredUsers()}toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};

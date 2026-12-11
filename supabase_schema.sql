@@ -55,6 +55,25 @@ on conflict (id) do update
       display_name = coalesce(nullif(excluded.display_name, ''), public.profiles.display_name),
       updated_at = now();
 
+create or replace function public.list_registered_users()
+returns table(id uuid, email text, display_name text)
+language sql
+security definer
+set search_path = public, auth
+as $$
+  select u.id,
+       lower(u.email),
+       coalesce(nullif(p.display_name, ''), u.raw_user_meta_data ->> 'display_name', '')
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where auth.uid() is not null
+    and coalesce(u.email, '') <> ''
+  order by lower(u.email);
+$$;
+
+revoke all on function public.list_registered_users() from public, anon;
+grant execute on function public.list_registered_users() to authenticated;
+
 create or replace function public.check_registered_recipient(target_email text)
 returns table(user_id uuid, email text, display_name text)
 language plpgsql
