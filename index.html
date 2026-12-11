@@ -52,6 +52,7 @@
     .toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:#44323b;color:#fff;padding:10px 15px;border-radius:12px;font-size:13px;z-index:30;display:none;max-width:90%;text-align:center}.toast.show{display:block}
     .hidden{display:none!important}.toolbar{display:flex;gap:8px;align-items:center}.toolbar input{flex:1}.profile-line{font-size:12px;color:var(--muted)}
     .spinner{display:inline-block;width:14px;height:14px;border:2px solid #fff8;border-top-color:white;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}@keyframes spin{to{transform:rotate(360deg)}}
+    .header-right{flex-wrap:wrap}.diag-box{margin-top:14px;padding:12px;border-radius:14px;background:#fff8fa;border:1px solid var(--line);font-size:12px;color:#6f5c65;line-height:1.45}.diag-box code{background:#fff;padding:2px 6px;border-radius:6px;border:1px solid var(--line);word-break:break-all}.row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.warn-banner{background:#fff3f6;border:1px solid #f0cfd8;color:#7a3b4e;padding:12px 14px;border-radius:15px;font-size:13px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.warn-banner button{padding:7px 11px;font-size:12px}
     @media(min-width:650px){.app{padding-top:20px}.overlay{align-items:center}.sheet{border-radius:25px}.hero{padding:30px}.hero h1{font-size:37px}.letters{grid-template-columns:1fr 1fr}}
     @media(max-width:440px){.two{grid-template-columns:1fr}.letter-date{white-space:normal;text-align:right}}
   </style>
@@ -62,6 +63,7 @@
     <div class="brand"><div class="logo">💌</div><div><strong>LoveMail</strong><small>письма, которые хочется хранить</small></div></div>
     <div class="header-right">
       <div class="net-badge" id="netBadge" title="Состояние подключения к интернету"><span class="dot"></span><span id="netText">Онлайн</span></div>
+      <button class="ghost" id="editConfigTopBtn" type="button">Настройки</button>
       <button class="ghost hidden" id="logoutBtn">Выйти</button>
     </div>
   </header>
@@ -74,7 +76,9 @@
       <label>Project URL</label><input id="supabaseUrl" autocomplete="off" placeholder="https://xxxxxxxxxxxx.supabase.co">
       <label>Anon / Publishable Key</label><input id="supabaseAnonKey" autocomplete="off" placeholder="eyJ... или sb_publishable_...">
       <label>Storage Bucket (необязательно)</label><input id="storageBucket" autocomplete="off" placeholder="lovemail-photos">
-      <button class="primary" id="saveConfig" style="width:100%;margin-top:17px">Подключить Supabase</button>
+      <div class="row-actions"><button class="primary" id="saveConfig" type="button" style="flex:1">Сохранить и подключить</button><button class="secondary" id="testConfigBtn" type="button">Проверить соединение</button></div>
+      <button class="secondary hidden" id="cancelConfigBtn" type="button" style="width:100%;margin-top:9px">Назад к приложению</button>
+      <div class="diag-box" id="configDiag">Статус проверки: нажми «Проверить соединение», чтобы проверить URL, ключ и таблицу letters.</div>
       <div class="notice">Поле Storage Bucket можно оставить пустым, если фотографии пока не нужны.</div>
     </div>
   </section>
@@ -90,11 +94,13 @@
         <button class="primary" id="authSubmit" style="width:100%;margin-top:17px">Войти</button>
       </form>
       <button class="secondary" id="forgotBtn" style="width:100%;margin-top:10px">Забыли пароль?</button>
+      <button class="secondary" id="backToConfigFromAuth" type="button" style="width:100%;margin-top:9px">Изменить URL / ключ Supabase</button>
       <div class="notice" id="authNotice">После регистрации может потребоваться подтверждение электронной почты.</div>
     </div>
   </section>
 
   <section id="homeView" class="hidden">
+    <div id="schemaWarning" class="warn-banner hidden"><span id="schemaWarningText"></span><button class="secondary" id="copySqlFixBtn" type="button">Скопировать SQL-фикс</button></div>
     <div class="hero"><div class="eyebrow">МАЛЕНЬКИЕ СЛОВА — БОЛЬШИЕ ЧУВСТВА</div><h1>Сохраняй то, что хочется перечитывать.</h1><p>Пиши искренне, добавляй фотографии и собирай свою коллекцию тёплых моментов.</p><button class="primary" id="newLetterBtn">＋ Написать письмо</button></div>
     <div class="profile-line" id="profileLine"></div>
     <div class="section-head"><h2>Мои письма</h2><span class="count" id="letterCount">0 писем</span></div>
@@ -107,7 +113,8 @@
     <div class="auth-card"><div class="eyebrow">ТВОЙ АККАУНТ</div><h2>Профиль</h2><p class="muted" id="profileEmail"></p>
       <label>Имя</label><input id="displayName" maxlength="60" placeholder="Как к тебе обращаться">
       <button class="primary" id="saveProfile" style="width:100%;margin-top:14px">Сохранить профиль</button>
-      <button class="secondary" id="resetConfigBtn" style="width:100%;margin-top:9px">Сменить параметры Supabase</button>
+      <button class="secondary" id="openConfigFromProfile" type="button" style="width:100%;margin-top:9px">Изменить / проверить параметры Supabase</button>
+      <button class="secondary danger" id="resetConfigBtn" type="button" style="width:100%;margin-top:9px">Сбросить сохранённые настройки</button>
       <div class="notice">Твои письма привязаны к твоему аккаунту в Supabase.</div>
     </div>
   </section>
@@ -138,6 +145,14 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 (() => {
   const $ = id => document.getElementById(id);
   const CONFIG_KEY = "lovemail_supabase_config_v1";
+  const SQL_FIX_SNIPPET = `alter table public.letters add column if not exists to_name text not null default '';
+alter table public.letters add column if not exists from_name text not null default '';
+alter table public.letters add column if not exists body text not null default '';
+alter table public.letters add column if not exists photos jsonb not null default '[]'::jsonb;
+alter table public.letters add column if not exists favorite boolean not null default false;
+alter table public.letters add column if not exists created_at timestamptz not null default now();
+alter table public.letters add column if not exists updated_at timestamptz not null default now();
+notify pgrst, 'reload schema';`;
   let sb=null,user=null,authMode="login",lettersChannel=null,bucketName="";
   let letters=[],pendingFiles=[],existingPhotos=[],showFavorites=false,currentEdit=null;
   let hasFavoriteCol=true,hasUpdatedAtCol=true,hasPhotosCol=true;
@@ -145,13 +160,65 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
   const escapeHtml=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const plural=n=>n===1?"письмо":n>=2&&n<=4?"письма":"писем";
   function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3400)}
-  function loadConfig(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"null")}catch{return null}}
-  function validConfig(c){return !!(c&&c.url&&c.anonKey)}
+  function normalizeConfig(raw){
+    if(!raw||typeof raw!=="object")return {url:"",anonKey:"",bucket:""};
+    let url=String(raw.url||"").trim();
+    if(url&&!/^https?:\/\//i.test(url))url="https://"+url;
+    try{if(url)url=new URL(url).origin}catch{url=url.replace(/\/+$/,"")}
+    return {url,anonKey:String(raw.anonKey||"").trim(),bucket:String(raw.bucket||"").trim()};
+  }
+  function loadConfig(){try{return normalizeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY)||"null"))}catch{return {url:"",anonKey:"",bucket:""}}}
+  function validateConfig(c){
+    if(!c.url)return "Укажи Project URL";
+    if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(c.url))return "Project URL должен иметь формат https://xxxx.supabase.co";
+    if(!c.anonKey||c.anonKey.length<15)return "Укажи корректный Anon / Publishable Key";
+    if(c.anonKey.startsWith("sb_secret_")||c.anonKey.includes("service_role"))return "Вставлен секретный ключ — нужен Publishable или Anon ключ";
+    if(c.bucket&&!/^[a-z0-9._-]+$/i.test(c.bucket))return "Некорректное имя Storage Bucket";
+    return "";
+  }
+  function validConfig(c){return !validateConfig(c)}
+  function readFormConfig(){return normalizeConfig({url:$("supabaseUrl").value,anonKey:$("supabaseAnonKey").value,bucket:$("storageBucket").value})}
   function show(view){
     ["configView","authView","homeView","profileView"].forEach(id=>$(id).classList.toggle("hidden",id!==view));
     $("bottomNav").classList.toggle("hidden",!user||view==="configView"||view==="authView");
     $("logoutBtn").classList.toggle("hidden",!user);
+    $("editConfigTopBtn").classList.toggle("hidden",view==="configView");
+    $("cancelConfigBtn").classList.toggle("hidden",view!== "configView");
+    if(view==="configView")populateConfigInputs();
   }
+  function populateConfigInputs(){const c=loadConfig();$("supabaseUrl").value=c.url;$("supabaseAnonKey").value=c.anonKey;$("storageBucket").value=c.bucket}
+  function updateSchemaBanner(){
+    const missing=[];
+    if(!hasFavoriteCol)missing.push("favorite");
+    if(!hasUpdatedAtCol)missing.push("updated_at");
+    if(!hasPhotosCol)missing.push("photos");
+    $("schemaWarning").classList.toggle("hidden",!missing.length);
+    $("schemaWarningText").innerHTML=missing.length?"В таблице <code>letters</code> отсутствуют колонки: <b>"+escapeHtml(missing.join(", "))+"</b>. Письма сохраняются без этих колонок.":"";
+  }
+  function extractMissingColumn(err){
+    const raw=String(err?.message||err?.details||err?.hint||"");
+    let m=raw.match(/could not find the ['"]([a-z0-9_]+)['"] column/i);
+    if(m)return m[1].toLowerCase();
+    m=raw.match(/column ['"]?([a-z0-9_]+)['"]? .*does not exist/i);
+    return m?m[1].toLowerCase():null;
+  }
+  async function testConnection(c){
+    const errMsg=validateConfig(c);
+    if(errMsg){$("configDiag").innerHTML="Ошибка: <b>"+escapeHtml(errMsg)+"</b>";return false}
+    if(!navigator.onLine){$("configDiag").textContent="Нет доступа к интернету.";return false}
+    $("configDiag").textContent="Проверяю подключение к Supabase…";
+    try{
+      const client=createClient(c.url,c.anonKey);
+      const {error}=await client.from("letters").select("id").limit(1);
+      if(error){
+        const msg=String(error.message||"");
+        if(msg.toLowerCase().includes("relation")&&msg.toLowerCase().includes("does not exist")){$("configDiag").innerHTML="Проект доступен, но таблица <code>letters</code> ещё не создана.";return true}
+        $("configDiag").innerHTML="Ответ БД: <code>"+escapeHtml(msg)+"</code>";return true;
+      }
+      $("configDiag").innerHTML="Подключение работает, таблица <code>letters</code> доступна.";return true;
+    }catch(e){$("configDiag").innerHTML="Не удалось подключиться: <b>"+escapeHtml(e.message||String(e))+"</b>";return false}
+  }
+  function getCleanRedirectUrl(){try{const u=new URL(location.href);u.hash="";u.search="";return u.toString()}catch{return location.origin+"/"}}
   function renderUserProfile(u){const name=u?.user_metadata?.display_name||"";$("profileLine").textContent=(name||u?.email||"Аккаунт")+" · Supabase";$("profileEmail").textContent=u?.email||"";$("displayName").value=name}
   async function connect(c){
     bucketName=(c.bucket||"").trim();sb=createClient(c.url.trim(),c.anonKey.trim());
@@ -178,6 +245,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
       hasUpdatedAtCol=Object.prototype.hasOwnProperty.call(data[0],"updated_at");
       hasPhotosCol=Object.prototype.hasOwnProperty.call(data[0],"photos");
     }
+    updateSchemaBanner();
     letters=(data||[]).map(row=>({id:row.id,subject:row.subject||"Письмо тебе",toName:row.to_name||"",fromName:row.from_name||"",body:row.body||"",photos:Array.isArray(row.photos)?row.photos:[],favorite:Boolean(row.favorite),createdAt:row.created_at,updatedAt:row.updated_at}));
     renderLetters();
   }
@@ -244,11 +312,17 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
   function saveDraft(){if(!$("editorOverlay").classList.contains("show"))return;localStorage.setItem(draftKey(),JSON.stringify({toName:$("toName").value,fromName:$("fromName").value,subject:$("subject").value,body:$("body").value,savedAt:Date.now()}))}
   function restoreDraft(){if(currentEdit)return;try{const d=JSON.parse(localStorage.getItem(draftKey())||"null");if(d&&(d.body||d.subject||d.toName)&&confirm("Найден несохранённый черновик. Восстановить?")){$("toName").value=d.toName||"";$("fromName").value=d.fromName||"";$("subject").value=d.subject||"Письмо тебе";$("body").value=d.body||""}}catch{}}
 
-  $("saveConfig").onclick=()=>{const c={url:$("supabaseUrl").value.trim(),anonKey:$("supabaseAnonKey").value.trim(),bucket:$("storageBucket").value.trim()};if(!validConfig(c)){toast("Заполни Project URL и Anon / Publishable Key");return}localStorage.setItem(CONFIG_KEY,JSON.stringify(c));location.reload()};
+  $("saveConfig").onclick=async()=>{const c=readFormConfig();const err=validateConfig(c);if(err){toast(err);$("configDiag").innerHTML="Ошибка: <b>"+escapeHtml(err)+"</b>";return}localStorage.setItem(CONFIG_KEY,JSON.stringify(c));toast("Параметры сохранены — проверяю подключение");await testConnection(c);location.reload()};
+  $("testConfigBtn").onclick=()=>testConnection(readFormConfig());
+  $("editConfigTopBtn").onclick=()=>show("configView");
+  $("openConfigFromProfile").onclick=()=>show("configView");
+  $("backToConfigFromAuth").onclick=()=>show("configView");
+  $("cancelConfigBtn").onclick=()=>{if(user)show("homeView");else show("authView")};
+  $("copySqlFixBtn").onclick=async()=>{try{await navigator.clipboard.writeText(SQL_FIX_SNIPPET);toast("SQL-фикс скопирован")}catch{prompt("Скопируйте SQL-фикс:",SQL_FIX_SNIPPET)}};
   $("resetConfigBtn").onclick=()=>{localStorage.removeItem(CONFIG_KEY);location.reload()};
   $("loginTab").onclick=()=>setAuthMode("login");$("signupTab").onclick=()=>setAuthMode("signup");
-  $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim(),password=$("password").value;if(authMode==="login"){const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error}else{const {error}=await sb.auth.signUp({email,password});if(error)throw error;toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};
-  $("forgotBtn").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}const email=$("email").value.trim();if(!email){toast("Сначала введи электронную почту");return}try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});if(error)throw error;toast("Письмо для сброса пароля отправлено")}catch(e){toast(e.message)}};
+  $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim(),password=$("password").value;if(authMode==="login"){const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error}else{const {error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:getCleanRedirectUrl()}});if(error)throw error;toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};
+  $("forgotBtn").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const email=$("email").value.trim();if(!email){toast("Сначала введи электронную почту");return}try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:getCleanRedirectUrl()});if(error)throw error;toast("Письмо для сброса пароля отправлено")}catch(e){toast(e.message)}};
   $("logoutBtn").onclick=async()=>{await sb.auth.signOut()};
   $("newLetterBtn").onclick=()=>{openEditor();restoreDraft()};$("writeNav").onclick=()=>{openEditor();restoreDraft()};
   $("homeNav").onclick=()=>show("homeView");$("profileNav").onclick=()=>show("profileView");
@@ -261,7 +335,9 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
   function updateNetUI(){const badge=$("netBadge");badge.classList.toggle("offline",!navigator.onLine);$("netText").textContent=navigator.onLine?"Онлайн":"Офлайн"}
   window.addEventListener("online",async()=>{updateNetUI();toast("Интернет подключён — обновляю данные…");if(user&&sb){await loadLetters();subscribeLetters()}});
   window.addEventListener("offline",()=>{updateNetUI();toast("Нет подключения к интернету. Черновики сохраняются локально.")});updateNetUI();
-  const config=loadConfig();if(validConfig(config)){connect(config).catch(e=>{toast("Ошибка Supabase: "+e.message);show("configView")})}else show("configView");setAuthMode("login");
+  populateConfigInputs();
+  const config=loadConfig();
+  if(validConfig(config)){connect(config).catch(e=>{toast("Ошибка Supabase: "+e.message);show("configView")})}else show("configView");setAuthMode("login");
   if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
 })();
 </script>
