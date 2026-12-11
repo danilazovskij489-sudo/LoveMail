@@ -54,6 +54,7 @@
     .spinner{display:inline-block;width:14px;height:14px;border:2px solid #fff8;border-top-color:white;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}@keyframes spin{to{transform:rotate(360deg)}}
     .header-right{flex-wrap:wrap}.diag-box{margin-top:14px;padding:12px;border-radius:14px;background:#fff8fa;border:1px solid var(--line);font-size:12px;color:#6f5c65;line-height:1.45}.diag-box code{background:#fff;padding:2px 6px;border-radius:6px;border:1px solid var(--line);word-break:break-all}.row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.warn-banner{background:#fff3f6;border:1px solid #f0cfd8;color:#7a3b4e;padding:12px 14px;border-radius:15px;font-size:13px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.warn-banner button{padding:7px 11px;font-size:12px}
     .tabs-mini{display:flex;gap:8px;margin:12px 0 6px}.tabs-mini button{flex:1;padding:8px 10px;font-size:13px}.tabs-mini button.active{background:var(--pink);color:#fff;border-color:var(--pink)}.field-hint{font-size:12px;color:var(--muted);margin-top:5px}.field-hint.ok{color:var(--green)}.field-hint.err{color:var(--danger)}.badge-dir{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#fff2f5;color:#9a546b;margin-bottom:6px;font-weight:600}
+    .tabs-mini{flex-wrap:wrap}.tabs-mini button{min-width:120px}.users-list{display:flex;flex-direction:column;gap:10px;margin-top:13px}.user-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.user-card strong{display:block;font-size:15px}.user-card span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
     @media(min-width:650px){.app{padding-top:20px}.overlay{align-items:center}.sheet{border-radius:25px}.hero{padding:30px}.hero h1{font-size:37px}.letters{grid-template-columns:1fr 1fr}}
     @media(max-width:440px){.two{grid-template-columns:1fr}.letter-date{white-space:normal;text-align:right}}
   </style>
@@ -104,17 +105,26 @@
     <div id="schemaWarning" class="warn-banner hidden"><span id="schemaWarningText"></span><button class="secondary" id="copySqlFixBtn" type="button">Скопировать SQL-фикс</button></div>
     <div class="hero"><div class="eyebrow">МАЛЕНЬКИЕ СЛОВА — БОЛЬШИЕ ЧУВСТВА</div><h1>Сохраняй то, что хочется перечитывать.</h1><p>Пиши искренне, добавляй фотографии и собирай свою коллекцию тёплых моментов.</p><button class="primary" id="newLetterBtn">＋ Написать письмо</button></div>
     <div class="profile-line" id="profileLine"></div>
-    <div class="tabs-mini"><button class="secondary active" id="tabAll" type="button">Все письма</button><button class="secondary" id="tabInbox" type="button">Входящие</button><button class="secondary" id="tabSent" type="button">Отправленные</button></div>
-    <div class="section-head"><h2 id="feedTitle">Мои письма</h2><span class="count" id="letterCount">0 писем</span></div>
-    <div class="toolbar"><input id="searchInput" placeholder="Поиск по письмам…"><button class="secondary" id="favoritesFilter">♡ Избранное</button></div>
-    <div id="letters" class="letters" style="margin-top:13px"></div>
-    <div id="empty" class="empty hidden"><div class="heart">♡</div><strong>Здесь пока тихо</strong><span>Создай первое письмо — оно появится здесь.</span></div>
+    <div class="tabs-mini"><button class="secondary active" id="tabAll" type="button">Все письма</button><button class="secondary" id="tabInbox" type="button">Входящие</button><button class="secondary" id="tabSent" type="button">Отправленные</button><button class="secondary" id="tabUsers" type="button">Пользователи</button></div>
+    <div id="lettersPanel">
+      <div class="section-head"><h2 id="feedTitle">Мои письма</h2><span class="count" id="letterCount">0 писем</span></div>
+      <div class="toolbar"><input id="searchInput" placeholder="Поиск по письмам…"><button class="secondary" id="favoritesFilter">♡ Избранное</button></div>
+      <div id="letters" class="letters" style="margin-top:13px"></div>
+      <div id="empty" class="empty hidden"><div class="heart">♡</div><strong>Здесь пока тихо</strong><span>Создай первое письмо — оно появится здесь.</span></div>
+    </div>
+    <div id="usersPanel" class="hidden">
+      <div class="section-head"><h2>Зарегистрированные пользователи</h2><span class="count" id="usersCount">0 пользователей</span></div>
+      <div class="toolbar"><input id="userSearchInput" placeholder="Поиск по имени или почте…"><button class="secondary" id="refreshUsersBtn" type="button">Обновить список</button></div>
+      <div id="usersList" class="users-list"></div>
+      <div id="usersEmpty" class="empty hidden"><div class="heart">☺</div><strong>Пользователи пока не найдены</strong><span>Зарегистрированные в LoveMail пользователи отображаются здесь.</span></div>
+    </div>
   </section>
 
   <section id="profileView" class="hidden">
     <div class="auth-card"><div class="eyebrow">ТВОЙ АККАУНТ</div><h2>Профиль</h2><p class="muted" id="profileEmail"></p>
       <label>Имя</label><input id="displayName" maxlength="60" placeholder="Как к тебе обращаться">
       <button class="primary" id="saveProfile" style="width:100%;margin-top:14px">Сохранить профиль</button>
+      <button class="secondary" id="openUsersFromProfile" type="button" style="width:100%;margin-top:9px">Открыть список пользователей</button>
       <button class="secondary" id="openConfigFromProfile" type="button" style="width:100%;margin-top:9px">Изменить / проверить параметры Supabase</button>
       <button class="secondary danger" id="resetConfigBtn" type="button" style="width:100%;margin-top:9px">Сбросить сохранённые настройки</button>
       <div class="notice">Твои письма привязаны к твоему аккаунту в Supabase.</div>
@@ -132,7 +142,7 @@
   <div class="sheet-head"><h2 id="editorTitle">Новое письмо</h2><button class="close" id="closeEditor">×</button></div>
   <form id="letterForm">
     <input type="hidden" id="letterId">
-    <label for="recipientEmail">Почта получателя (должна быть зарегистрирована в LoveMail)</label><input id="recipientEmail" type="email" maxlength="160" required placeholder="friend@example.com"><div class="field-hint" id="recipientHint">Введите email пользователя, который уже зарегистрировался в приложении.</div>
+    <label for="recipientEmail">Почта получателя (должна быть зарегистрирована в LoveMail)</label><input id="recipientEmail" type="email" maxlength="160" required list="registeredEmailsList" placeholder="friend@example.com"><datalist id="registeredEmailsList"></datalist><div class="field-hint" id="recipientHint">Введите email пользователя, который уже зарегистрировался в приложении.</div>
     <label>Тема письма</label><input id="subject" maxlength="140" required placeholder="Письмо тебе">
     <label>Текст письма</label><textarea id="body" maxlength="30000" required placeholder="Напиши всё, что хочется сказать..."></textarea>
     <label>Фотографии</label><label class="filebox" for="photos">＋ Добавить фотографии (до 5 МБ каждая)<input id="photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>
@@ -147,6 +157,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 (() => {
   const $ = id => document.getElementById(id);
   const CONFIG_KEY = "lovemail_supabase_config_v1";
+  const KNOWN_USERS_KEY = "lovemail_known_registered_users_v1";
   const SQL_FIX_SNIPPET = `alter table public.letters add column if not exists sender_email text not null default '';
 alter table public.letters add column if not exists recipient_email text not null default '';
 alter table public.letters add column if not exists recipient_id uuid;
@@ -157,6 +168,7 @@ alter table public.letters add column if not exists updated_at timestamptz not n
 notify pgrst, 'reload schema';`;
   let sb=null,user=null,authMode="login",lettersChannel=null,bucketName="";
   let letters=[],pendingFiles=[],existingPhotos=[],showFavorites=false,currentEdit=null;
+  let registeredUsers=[];
   let hasFavoriteCol=true,hasUpdatedAtCol=true,hasPhotosCol=true;
   let hasProfilesTable=true,feedTab="all";
   const draftKey=()=>user?`lovemail_draft_${user.id}`:"lovemail_guest_draft";
@@ -225,14 +237,70 @@ notify pgrst, 'reload schema';`;
   function getCleanRedirectUrl(){try{const u=new URL(location.href);u.hash="";u.search="";return u.toString()}catch{return location.origin+"/"}}
   function renderUserProfile(u){const name=u?.user_metadata?.display_name||"";$("profileLine").textContent=(name||u?.email||"Аккаунт")+" · Supabase";$("profileEmail").textContent=u?.email||"";$("displayName").value=name}
   async function syncCurrentUserProfile(u){
-    if(!u||!sb||!hasProfilesTable)return;
+    if(!u)return;
     const email=String(u.email||"").trim().toLowerCase();
     if(!email)return;
+    mergeKnownUser({id:u.id,email,display_name:String(u.user_metadata?.display_name||"").trim()});
+    if(!u||!sb||!hasProfilesTable)return;
     const {error}=await sb.from("profiles").upsert({id:u.id,email,display_name:String(u.user_metadata?.display_name||"").trim(),updated_at:new Date().toISOString()},{onConflict:"id"});
     if(error){
       const msg=String(error.message||"").toLowerCase();
       if(msg.includes("profiles")&&(msg.includes("does not exist")||msg.includes("schema cache"))){hasProfilesTable=false;updateSchemaBanner()}
     }
+  }
+  function readCachedUsers(){
+    try{const arr=JSON.parse(localStorage.getItem(KNOWN_USERS_KEY)||"[]");return Array.isArray(arr)?arr:[]}catch{return[]}
+  }
+  function mergeKnownUser(entry){
+    const email=String(entry?.email||"").trim().toLowerCase();
+    if(!email)return;
+    const list=readCachedUsers(),idx=list.findIndex(x=>String(x.email||"").trim().toLowerCase()===email);
+    const item={id:entry.id||list[idx]?.id||null,email,display_name:String(entry.display_name||list[idx]?.display_name||"").trim()};
+    if(idx>=0)list[idx]={...list[idx],...item};else list.push(item);
+    localStorage.setItem(KNOWN_USERS_KEY,JSON.stringify(list));
+  }
+  async function loadRegisteredUsers(){
+    const map=new Map();
+    const add=u=>{
+      const email=String(u?.email||"").trim().toLowerCase();
+      if(!email)return;
+      const old=map.get(email);
+      map.set(email,{id:u.id||old?.id||null,email,display_name:String(u.display_name||old?.display_name||"").trim()});
+    };
+    readCachedUsers().forEach(add);
+    if(user?.email)add({id:user.id,email:user.email,display_name:user.user_metadata?.display_name||""});
+    if(sb){
+      const {data:profiles}=await sb.from("profiles").select("id,email,display_name").limit(500);
+      if(Array.isArray(profiles)){profiles.forEach(add);hasProfilesTable=true}
+      else if(profiles) hasProfilesTable=false;
+      const {data:rows}=await sb.from("letters").select("user_id,sender_email,recipient_email,recipient_id").limit(500);
+      if(Array.isArray(rows))rows.forEach(r=>{
+        if(r.sender_email)add({id:r.user_id,email:r.sender_email,display_name:""});
+        if(r.recipient_email)add({id:r.recipient_id,email:r.recipient_email,display_name:""});
+      });
+    }
+    registeredUsers=Array.from(map.values()).sort((a,b)=>a.email.localeCompare(b.email,"ru"));
+    localStorage.setItem(KNOWN_USERS_KEY,JSON.stringify(registeredUsers));
+    renderRegisteredUsers();renderRecipientDatalist();
+  }
+  function renderRecipientDatalist(){
+    const dl=$("registeredEmailsList");if(!dl)return;
+    dl.innerHTML="";
+    registeredUsers.forEach(u=>{const o=document.createElement("option");o.value=u.email;o.label=u.display_name?`${u.display_name} (${u.email})`:u.email;dl.appendChild(o)});
+  }
+  function renderRegisteredUsers(){
+    const q=($("userSearchInput")?.value||"").trim().toLowerCase();
+    const filtered=registeredUsers.filter(u=>!q||u.email.includes(q)||(u.display_name||"").toLowerCase().includes(q));
+    $("usersCount").textContent=filtered.length+" "+(filtered.length===1?"пользователь":filtered.length>=2&&filtered.length<=4?"пользователя":"пользователей");
+    $("usersEmpty").classList.toggle("hidden",filtered.length>0);
+    $("usersList").innerHTML="";
+    filtered.forEach(u=>{
+      const card=document.createElement("div");card.className="user-card";
+      const self=user?.email&&String(user.email).trim().toLowerCase()===u.email;
+      card.innerHTML=`<div><strong>${escapeHtml(u.display_name||"Имя не указано")}${self?" · Вы":""}</strong><span>${escapeHtml(u.email)}</span></div><button class="secondary" type="button">Написать письмо</button>`;
+      card.querySelector("button").onclick=()=>{openEditor();$("recipientEmail").value=u.email;checkRecipientHint()};
+      $("usersList").appendChild(card);
+    });
   }
   async function connect(c){
     bucketName=(c.bucket||"").trim();sb=createClient(c.url.trim(),c.anonKey.trim());
@@ -242,7 +310,7 @@ notify pgrst, 'reload schema';`;
   function handleSession(u){
     user=u;
     if(lettersChannel){sb.removeChannel(lettersChannel);lettersChannel=null}
-    if(user){renderUserProfile(user);show("homeView");syncCurrentUserProfile(user).finally(()=>{loadLetters();subscribeLetters()})}else{letters=[];renderLetters();show("authView")}
+    if(user){renderUserProfile(user);show("homeView");syncCurrentUserProfile(user).finally(()=>{loadRegisteredUsers();loadLetters();subscribeLetters()})}else{letters=[];registeredUsers=readCachedUsers();renderLetters();renderRegisteredUsers();renderRecipientDatalist();show("authView")}
   }
   function setAuthMode(mode){authMode=mode;$("loginTab").classList.toggle("active",mode==="login");$("signupTab").classList.toggle("active",mode==="signup");$("authSubmit").textContent=mode==="login"?"Войти":"Создать аккаунт";$("forgotBtn").classList.toggle("hidden",mode!=="login")}
   function isMissingColumnError(err,colName){
@@ -272,7 +340,16 @@ notify pgrst, 'reload schema';`;
   function subscribeLetters(){
     if(!user||!sb||!navigator.onLine)return;
     if(lettersChannel){sb.removeChannel(lettersChannel);lettersChannel=null}
-    lettersChannel=sb.channel("lovemail-"+user.id).on("postgres_changes",{event:"*",schema:"public",table:"letters"},()=>loadLetters()).subscribe();
+    lettersChannel=sb.channel("lovemail-"+user.id).on("postgres_changes",{event:"*",schema:"public",table:"letters"},()=>{loadLetters();loadRegisteredUsers()}).subscribe();
+  }
+  function setFeedTab(next){
+    feedTab=next;
+    ["tabAll","tabInbox","tabSent","tabUsers"].forEach(id=>$(id).classList.remove("active"));
+    $("tab"+next[0].toUpperCase()+next.slice(1))?.classList.add("active");
+    const users=next==="users";
+    $("lettersPanel").classList.toggle("hidden",users);
+    $("usersPanel").classList.toggle("hidden",!users);
+    if(users)loadRegisteredUsers();else renderLetters();
   }
   function renderLetters(){
     const term=$("searchInput").value.trim().toLowerCase(),filtered=letters.filter(l=>{
@@ -311,13 +388,16 @@ notify pgrst, 'reload schema';`;
     }catch(e){toast("Не удалось обновить: "+e.message)}
   }
   async function removeLetter(letter){if(!navigator.onLine){toast("Нет подключения к интернету для удаления письма");return}if(!confirm("Удалить это письмо?"))return;try{const {error}=await sb.from("letters").delete().eq("id",letter.id).eq("user_id",user.id);if(error)throw error;if(bucketName&&(letter.photos||[]).length){const paths=letter.photos.map(p=>p.path).filter(Boolean);if(paths.length)await sb.storage.from(bucketName).remove(paths).catch(()=>{})}letters=letters.filter(x=>x.id!==letter.id);renderLetters();toast("Письмо удалено")}catch(e){toast("Не удалось удалить: "+e.message)}}
-  function openEditor(letter=null){currentEdit=letter;$("letterForm").reset();pendingFiles=[];existingPhotos=letter?.photos?[...letter.photos]:[];$("letterId").value=letter?.id||"";$("recipientEmail").value=letter?.recipientEmail||"";$("subject").value=letter?.subject||"Письмо тебе";$("body").value=letter?.body||"";$("editorTitle").textContent=letter?"Редактировать письмо":"Новое письмо";renderPicked();$("editorOverlay").classList.add("show");checkRecipientHint()}
+  function openEditor(letter=null){currentEdit=letter;$("letterForm").reset();pendingFiles=[];existingPhotos=letter?.photos?[...letter.photos]:[];$("letterId").value=letter?.id||"";$("recipientEmail").value=letter?.recipientEmail||"";$("subject").value=letter?.subject||"Письмо тебе";$("body").value=letter?.body||"";$("editorTitle").textContent=letter?"Редактировать письмо":"Новое письмо";renderPicked();renderRecipientDatalist();$("editorOverlay").classList.add("show");checkRecipientHint()}
   function closeEditor(){$("editorOverlay").classList.remove("show");currentEdit=null}
   function renderPicked(){ $("picked").innerHTML="";existingPhotos.forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Фото "+(i+1)+" ×";b.onclick=()=>{existingPhotos.splice(i,1);renderPicked()};$("picked").appendChild(b)});pendingFiles.forEach((f,i)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=f.name+" ×";b.onclick=()=>{pendingFiles.splice(i,1);renderPicked()};$("picked").appendChild(b)})}
   async function uploadPhotos(){const result=[...existingPhotos];if(pendingFiles.length&&!bucketName)throw new Error("Укажи Storage Bucket в настройках Supabase");for(const file of pendingFiles){if(file.size>5*1024*1024)throw new Error("Файл "+file.name+" больше 5 МБ");if(!["image/jpeg","image/png","image/webp","image/gif"].includes(file.type))throw new Error("Поддерживаются JPG, PNG, WEBP и GIF");const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";const path=`${user.id}/${crypto.randomUUID()}.${ext}`;const {error}=await sb.storage.from(bucketName).upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;const {data}=sb.storage.from(bucketName).getPublicUrl(path);result.push({path,url:data.publicUrl,name:file.name})}return result}
   async function findRegisteredRecipient(rawEmail){
     const email=String(rawEmail||"").trim().toLowerCase();
     if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return {ok:false,reason:"Введите корректный адрес электронной почты получателя."};
+    await loadRegisteredUsers();
+    const known=registeredUsers.find(u=>u.email===email);
+    if(known)return {ok:true,email,profile:known};
     if(String(user?.email||"").trim().toLowerCase()===email){
       return {ok:true,email,profile:{id:user.id,email,display_name:user.user_metadata?.display_name||""}};
     }
@@ -387,14 +467,17 @@ notify pgrst, 'reload schema';`;
   $("testConfigBtn").onclick=()=>testConnection(readFormConfig());
   $("editConfigTopBtn").onclick=()=>show("configView");
   $("openConfigFromProfile").onclick=()=>show("configView");
+  $("openUsersFromProfile").onclick=()=>{show("homeView");setFeedTab("users")};
   $("backToConfigFromAuth").onclick=()=>show("configView");
   $("cancelConfigBtn").onclick=()=>{if(user)show("homeView");else show("authView")};
   $("copySqlFixBtn").onclick=async()=>{try{await navigator.clipboard.writeText(SQL_FIX_SNIPPET);toast("SQL-фикс скопирован")}catch{prompt("Скопируйте SQL-фикс:",SQL_FIX_SNIPPET)}};
   $("resetConfigBtn").onclick=()=>{localStorage.removeItem(CONFIG_KEY);location.reload()};
-  function setFeedTab(next){feedTab=next;$("tabAll").classList.toggle("active",next==="all");$("tabInbox").classList.toggle("active",next==="inbox");$("tabSent").classList.toggle("active",next==="sent");renderLetters()}
-  $("tabAll").onclick=()=>setFeedTab("all");$("tabInbox").onclick=()=>setFeedTab("inbox");$("tabSent").onclick=()=>setFeedTab("sent");
+  function setFeedTab(next){feedTab=next;$("tabAll").classList.toggle("active",next==="all");$("tabInbox").classList.toggle("active",next==="inbox");$("tabSent").classList.toggle("active",next==="sent");$("tabUsers").classList.toggle("active",next==="users");const users=next==="users";$("lettersPanel").classList.toggle("hidden",users);$("usersPanel").classList.toggle("hidden",!users);if(users)loadRegisteredUsers();else renderLetters()}
+  $("tabAll").onclick=()=>setFeedTab("all");$("tabInbox").onclick=()=>setFeedTab("inbox");$("tabSent").onclick=()=>setFeedTab("sent");$("tabUsers").onclick=()=>setFeedTab("users");
+  $("refreshUsersBtn").onclick=async()=>{await loadRegisteredUsers();toast("Список пользователей обновлён")};
+  $("userSearchInput").oninput=renderRegisteredUsers;
   $("loginTab").onclick=()=>setAuthMode("login");$("signupTab").onclick=()=>setAuthMode("signup");
-  $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim(),password=$("password").value;if(authMode==="login"){const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;if(data?.user)await syncCurrentUserProfile(data.user)}else{const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:getCleanRedirectUrl()}});if(error)throw error;if(data?.user)await syncCurrentUserProfile(data.user);toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};
+  $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim().toLowerCase(),password=$("password").value;if(authMode==="login"){const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;if(data?.user){await syncCurrentUserProfile(data.user);await loadRegisteredUsers()}}else{const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:getCleanRedirectUrl()}});if(error)throw error;if(data?.user){await syncCurrentUserProfile(data.user);await loadRegisteredUsers()}toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};
   $("forgotBtn").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const email=$("email").value.trim();if(!email){toast("Сначала введи электронную почту");return}try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:getCleanRedirectUrl()});if(error)throw error;toast("Письмо для сброса пароля отправлено")}catch(e){toast(e.message)}};
   $("logoutBtn").onclick=async()=>{await sb.auth.signOut()};
   $("newLetterBtn").onclick=()=>{openEditor();restoreDraft()};$("writeNav").onclick=()=>{openEditor();restoreDraft()};
@@ -402,13 +485,16 @@ notify pgrst, 'reload schema';`;
   $("closeEditor").onclick=closeEditor;$("cancelEditor").onclick=closeEditor;$("letterForm").onsubmit=saveLetter;
   $("photos").onchange=e=>{pendingFiles.push(...Array.from(e.target.files));e.target.value="";renderPicked()};
   $("searchInput").oninput=renderLetters;$("favoritesFilter").onclick=()=>{showFavorites=!showFavorites;$("favoritesFilter").textContent=showFavorites?"♥ Все письма":"♡ Избранное";renderLetters()};
-  $("saveProfile").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}try{const display_name=$("displayName").value.trim();const {data,error}=await sb.auth.updateUser({data:{display_name}});if(error)throw error;user=data.user;renderUserProfile(user);await syncCurrentUserProfile(user);toast("Профиль обновлён")}catch(e){toast(e.message)}};
+  $("saveProfile").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}try{const display_name=$("displayName").value.trim();const {data,error}=await sb.auth.updateUser({data:{display_name}});if(error)throw error;user=data.user;renderUserProfile(user);await syncCurrentUserProfile(user);await loadRegisteredUsers();toast("Профиль обновлён")}catch(e){toast(e.message)}};
   ["subject","body"].forEach(id=>$(id).addEventListener("input",saveDraft));
   $("recipientEmail").addEventListener("input",()=>{saveDraft();checkRecipientHint()});
   $("editorOverlay").addEventListener("click",e=>{if(e.target===$("editorOverlay"))closeEditor()});
   function updateNetUI(){const badge=$("netBadge");badge.classList.toggle("offline",!navigator.onLine);$("netText").textContent=navigator.onLine?"Онлайн":"Офлайн"}
-  window.addEventListener("online",async()=>{updateNetUI();toast("Интернет подключён — обновляю данные…");if(user&&sb){await syncCurrentUserProfile(user);await loadLetters();subscribeLetters()}});
+  window.addEventListener("online",async()=>{updateNetUI();toast("Интернет подключён — обновляю данные…");if(user&&sb){await syncCurrentUserProfile(user);await loadRegisteredUsers();await loadLetters();subscribeLetters()}});
   window.addEventListener("offline",()=>{updateNetUI();toast("Нет подключения к интернету. Черновики сохраняются локально.")});updateNetUI();
+  registeredUsers=readCachedUsers();
+  renderRegisteredUsers();
+  renderRecipientDatalist();
   populateConfigInputs();
   const config=loadConfig();
   if(validConfig(config)){connect(config).catch(e=>{toast("Ошибка Supabase: "+e.message);show("configView")})}else show("configView");setAuthMode("login");

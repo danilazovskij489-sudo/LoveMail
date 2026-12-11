@@ -46,6 +46,15 @@ create trigger on_auth_user_created_profile
   after insert on auth.users
   for each row execute function public.handle_new_user_profile();
 
+insert into public.profiles (id, email, display_name, updated_at)
+select id, lower(coalesce(email, '')), coalesce(raw_user_meta_data ->> 'display_name', ''), now()
+from auth.users
+where coalesce(email, '') <> ''
+on conflict (id) do update
+  set email = excluded.email,
+      display_name = coalesce(nullif(excluded.display_name, ''), public.profiles.display_name),
+      updated_at = now();
+
 create table if not exists public.letters (
   id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
