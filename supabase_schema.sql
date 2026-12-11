@@ -19,6 +19,33 @@ drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
   for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
+create or replace function public.handle_new_user_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, display_name, updated_at)
+  values (
+    new.id,
+    lower(coalesce(new.email, '')),
+    coalesce(new.raw_user_meta_data ->> 'display_name', ''),
+    now()
+  )
+  on conflict (id) do update
+    set email = excluded.email,
+        display_name = coalesce(nullif(excluded.display_name, ''), public.profiles.display_name),
+        updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+  after insert on auth.users
+  for each row execute function public.handle_new_user_profile();
+
 create table if not exists public.letters (
   id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,

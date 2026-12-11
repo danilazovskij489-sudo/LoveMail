@@ -318,11 +318,26 @@ notify pgrst, 'reload schema';`;
   async function findRegisteredRecipient(rawEmail){
     const email=String(rawEmail||"").trim().toLowerCase();
     if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return {ok:false,reason:"Введите корректный адрес электронной почты получателя."};
-    if(!hasProfilesTable)return {ok:false,reason:"Таблица profiles не найдена — выполните supabase_schema.sql"};
-    const {data,error}=await sb.from("profiles").select("id,email,display_name").ilike("email",email).limit(1);
-    if(error){if(String(error.message||"").toLowerCase().includes("profiles")){hasProfilesTable=false;updateSchemaBanner()}return {ok:false,reason:"Не удалось проверить получателя: "+error.message}}
-    if(!Array.isArray(data)||!data.length)return {ok:false,reason:"Эта почта не зарегистрирована в LoveMail."};
-    return {ok:true,email,profile:data[0]};
+    if(String(user?.email||"").trim().toLowerCase()===email){
+      return {ok:true,email,profile:{id:user.id,email,display_name:user.user_metadata?.display_name||""}};
+    }
+    if(hasProfilesTable){
+      const {data,error}=await sb.from("profiles").select("id,email,display_name").ilike("email",email).limit(1);
+      if(!error&&Array.isArray(data)&&data.length)return {ok:true,email,profile:data[0]};
+      if(error&&String(error.message||"").toLowerCase().includes("profiles"))hasProfilesTable=false;
+    }
+    const {data:letterRows}=await sb.from("letters").select("user_id,sender_email,recipient_email,recipient_id").limit(500);
+    if(Array.isArray(letterRows)){
+      for(const r of letterRows){
+        if(String(r.sender_email||"").trim().toLowerCase()===email){
+          return {ok:true,email,profile:{id:r.user_id||null,email,display_name:""}};
+        }
+        if(String(r.recipient_email||"").trim().toLowerCase()===email){
+          return {ok:true,email,profile:{id:r.recipient_id||null,email,display_name:""}};
+        }
+      }
+    }
+    return {ok:false,reason:"Эта почта не зарегистрирована в LoveMail. Получатель должен сначала создать аккаунт в приложении."};
   }
   async function checkRecipientHint(){
     const hint=$("recipientHint"),val=$("recipientEmail").value.trim();
@@ -340,6 +355,7 @@ notify pgrst, 'reload schema';`;
     const btn=$("saveLetter");btn.disabled=true;btn.innerHTML='<span class="spinner"></span> Сохраняю…';
     const skipped=[];
     try{
+      await syncCurrentUserProfile(user);
       const recipient=await findRegisteredRecipient($("recipientEmail").value);
       if(!recipient.ok)throw new Error(recipient.reason);
       const photos=await uploadPhotos(),id=$("letterId").value||crypto.randomUUID(),now=new Date().toISOString();
@@ -378,7 +394,7 @@ notify pgrst, 'reload schema';`;
   function setFeedTab(next){feedTab=next;$("tabAll").classList.toggle("active",next==="all");$("tabInbox").classList.toggle("active",next==="inbox");$("tabSent").classList.toggle("active",next==="sent");renderLetters()}
   $("tabAll").onclick=()=>setFeedTab("all");$("tabInbox").onclick=()=>setFeedTab("inbox");$("tabSent").onclick=()=>setFeedTab("sent");
   $("loginTab").onclick=()=>setAuthMode("login");$("signupTab").onclick=()=>setAuthMode("signup");
-  $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim(),password=$("password").value;if(authMode==="login"){const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error}else{const {error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:getCleanRedirectUrl()}});if(error)throw error;toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};
+  $("authForm").onsubmit=async e=>{e.preventDefault();if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const btn=$("authSubmit");btn.disabled=true;try{const email=$("email").value.trim(),password=$("password").value;if(authMode==="login"){const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;if(data?.user)await syncCurrentUserProfile(data.user)}else{const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:getCleanRedirectUrl()}});if(error)throw error;if(data?.user)await syncCurrentUserProfile(data.user);toast("Аккаунт создан. Проверь почту, если включено подтверждение.")}}catch(err){toast(err.message||"Ошибка входа")}finally{btn.disabled=false}};
   $("forgotBtn").onclick=async()=>{if(!navigator.onLine){toast("Нет подключения к интернету");return}if(!sb){toast("Сначала укажи параметры Supabase");show("configView");return}const email=$("email").value.trim();if(!email){toast("Сначала введи электронную почту");return}try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:getCleanRedirectUrl()});if(error)throw error;toast("Письмо для сброса пароля отправлено")}catch(e){toast(e.message)}};
   $("logoutBtn").onclick=async()=>{await sb.auth.signOut()};
   $("newLetterBtn").onclick=()=>{openEditor();restoreDraft()};$("writeNav").onclick=()=>{openEditor();restoreDraft()};
