@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff7f8">
+  <meta name="description" content="LoveMail — личное пространство для писем и воспоминаний.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>LoveMail — письма с теплом</title>
+  <style>
+    :root{--bg:#fff8f9;--ink:#392b32;--muted:#8b7780;--pink:#e98ba6;--line:#f1e4e8;--shadow:0 12px 35px rgba(105,54,72,.09);--danger:#b84b65}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#fff5f7 0,#fffafb 45%,#fff 100%);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+    button,input,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}
+    .app{max-width:820px;margin:auto;padding:env(safe-area-inset-top) 16px calc(100px + env(safe-area-inset-bottom))}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 2px 22px;gap:12px}
+    .brand{display:flex;gap:10px;align-items:center}.logo{width:44px;height:44px;border-radius:15px;background:#ffe4eb;display:grid;place-items:center;font-size:23px}
+    .brand strong{display:block;font-family:Georgia,serif;font-size:23px}.brand small{color:var(--muted);font-size:12px}
+    .ghost,.secondary{border:1px solid var(--line);background:#fff;border-radius:14px;padding:9px 13px;color:var(--ink);font-size:13px}
+    .primary{border:0;border-radius:15px;background:var(--pink);color:white;padding:13px 18px;font-weight:650;box-shadow:0 7px 18px rgba(216,112,144,.22)}
+    .danger{color:var(--danger);border-color:#f0d7df}
+    .hero{padding:25px 22px;border-radius:25px;background:linear-gradient(135deg,#f9dce5,#fff0f3 65%,#fff);box-shadow:var(--shadow);margin-bottom:22px;position:relative;overflow:hidden}
+    .hero:after{content:"♡";position:absolute;right:18px;top:-18px;font:120px Georgia;color:rgba(222,125,153,.13)}
+    .eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#a66b7d;font-weight:700}
+    h1{font:32px/1.13 Georgia,serif;margin:8px 0 9px;max-width:430px}.hero p{margin:0;color:#7e6570;max-width:440px;font-size:14px}.hero .primary{margin-top:17px}
+    .section-head{display:flex;justify-content:space-between;align-items:center;margin:20px 2px 12px}.section-head h2{font:24px Georgia,serif;margin:0}.count{font-size:12px;color:var(--muted)}
+    .auth-wrap{min-height:65vh;display:grid;place-items:center}.auth-card{width:100%;background:white;border:1px solid var(--line);border-radius:24px;padding:23px;box-shadow:var(--shadow)}
+    .auth-card h2{font:26px Georgia,serif;margin:7px 0 5px}.muted{color:var(--muted);font-size:13px}
+    label{display:block;font-size:12px;color:#806b75;font-weight:650;margin:13px 0 6px}
+    input,textarea{width:100%;border:1px solid var(--line);background:#fffdfd;border-radius:13px;padding:12px 13px;color:var(--ink);outline:none}
+    input:focus,textarea:focus{border-color:#e7a0b5;box-shadow:0 0 0 3px #fbeaf0}textarea{resize:vertical;min-height:150px}
+    .tabs{display:flex;background:#fff2f5;border-radius:12px;padding:4px;margin:17px 0}.tabs button{flex:1;border:0;background:none;padding:9px;border-radius:9px;color:#896d78}.tabs button.active{background:white;color:#513744;box-shadow:0 2px 8px #e9d8de}
+    .notice{font-size:12px;color:#967c86;background:#fff6f8;padding:11px;border-radius:12px;margin-top:13px}
+    .letters{display:grid;gap:13px}.letter{background:white;border:1px solid var(--line);border-radius:19px;padding:17px;box-shadow:0 6px 20px rgba(105,54,72,.045)}
+    .letter-top{display:flex;justify-content:space-between;gap:12px}.letter h3{font:20px Georgia,serif;margin:0 0 4px;overflow-wrap:anywhere}.to{font-size:12px;color:var(--muted)}.letter-date{font-size:11px;color:#a38e97;white-space:nowrap}
+    .preview{font-size:14px;color:#6f5c65;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{padding:8px 11px;font-size:12px}
+    .empty{text-align:center;padding:35px 15px;color:var(--muted);background:#fff;border:1px dashed #efdce3;border-radius:18px}.empty .heart{font:38px Georgia;color:#e9a1b6}.empty strong{display:block;color:#6d5661}
+    .bottom{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.92);backdrop-filter:blur(15px);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:10}
+    .bottom-inner{max-width:820px;margin:auto;display:flex;justify-content:space-around}.nav{border:0;background:none;color:#987f89;font-size:11px;padding:5px 16px;display:grid;gap:2px;justify-items:center}.nav span{font-size:21px}.nav.active{color:#c76585}
+    .overlay{display:none;position:fixed;inset:0;background:rgba(50,30,40,.35);z-index:20;align-items:flex-end;justify-content:center;padding:12px}.overlay.show{display:flex}
+    .sheet{background:#fff;border-radius:25px 25px 18px 18px;width:min(100%,650px);max-height:92vh;overflow:auto;padding:19px;box-shadow:0 20px 70px #4a293833}
+    .sheet-head{display:flex;justify-content:space-between;align-items:center}.sheet-head h2{font:24px Georgia,serif;margin:0}.close{border:0;background:#fff1f4;border-radius:50%;width:35px;height:35px;font-size:22px;color:#916c7a}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sheet-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:17px}
+    .toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:#44323b;color:#fff;padding:10px 15px;border-radius:12px;font-size:13px;z-index:30;display:none;max-width:90%;text-align:center}.toast.show{display:block}
+    .hidden{display:none!important}.toolbar{display:flex;gap:8px;align-items:center}.toolbar input{flex:1}.profile-line{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+    @media(min-width:650px){.app{padding-top:20px}.overlay{align-items:center}.sheet{border-radius:25px}.hero{padding:30px}.hero h1{font-size:37px}.letters{grid-template-columns:1fr 1fr}}
+    @media(max-width:440px){.two{grid-template-columns:1fr}.letter-date{white-space:normal;text-align:right}}
+  </style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <div class="brand"><div class="logo">💌</div><div><strong>LoveMail</strong><small>письма, которые хочется хранить</small></div></div>
+    <button class="ghost hidden" id="logoutBtn">Выйти</button>
+  </header>
+
+  <section id="configView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="eyebrow">ПЕРВЫЙ ЗАПУСК</div>
+      <h2>Подключим LoveMail</h2>
+      <p class="muted">Вставь параметры веб-приложения из Firebase Console. Безопасность обеспечивают правила Firebase.</p>
+      <label>API Key</label><input id="apiKey" autocomplete="off" placeholder="AIza...">
+      <label>Auth Domain</label><input id="authDomain" autocomplete="off" placeholder="your-project.firebaseapp.com">
+      <label>Project ID</label><input id="projectId" autocomplete="off" placeholder="your-project-id">
+      <label>Storage Bucket</label><input id="storageBucket" autocomplete="off" placeholder="your-project.firebasestorage.app">
+      <label>App ID</label><input id="appId" autocomplete="off" placeholder="1:...:web:...">
+      <button class="primary" id="saveConfig" style="width:100%;margin-top:17px">Подключить Firebase</button>
+      <div class="notice">Storage можно оставить пустым, если пока не подключаешь фотографии.</div>
+    </div>
+  </section>
+
+  <section id="authView" class="auth-wrap hidden">
+    <div class="auth-card">
+      <div class="eyebrow">ТВОЁ ЛИЧНОЕ ПРОСТРАНСТВО</div>
+      <h2>Письма с теплом</h2>
+      <p class="muted">Создай аккаунт или войди, чтобы письма были доступны на всех твоих устройствах.</p>
+      <div class="tabs"><button class="active" id="loginTab">Войти</button><button id="signupTab">Регистрация</button></div>
+      <form id="authForm">
+        <label>Электронная почта</label><input id="email" type="email" required autocomplete="email" placeholder="name@example.com">
+        <label>Пароль</label><input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="Не менее 6 символов">
+        <button class="primary" id="authSubmit" style="width:100%;margin-top:17px">Войти</button>
+      </form>
+      <button class="secondary" id="forgotBtn" style="width:100%;margin-top:10px">Забыли пароль?</button>
+    </div>
+  </section>
+
+  <section id="homeView" class="hidden">
+    <div class="hero"><div class="eyebrow">МАЛЕНЬКИЕ СЛОВА — БОЛЬШИЕ ЧУВСТВА</div><h1>Сохраняй то, что хочется перечитывать.</h1><p>Пиши искренне, добавляй фотографии и собирай свою коллекцию тёплых моментов.</p><button class="primary" id="newLetterBtn">＋ Написать письмо</button></div>
+    <div class="profile-line" id="profileLine"></div>
+    <div class="section-head"><h2>Мои письма</h2><span class="count" id="letterCount">0 писем</span></div>
+    <div class="toolbar"><input id="searchInput" placeholder="Поиск по письмам…"><button class="secondary" id="favoritesFilter">♡ Избранное</button></div>
+    <div id="letters" class="letters" style="margin-top:13px"></div>
+    <div id="empty" class="empty hidden"><div class="heart">♡</div><strong>Здесь пока тихо</strong><span>Создай первое письмо — оно появится здесь.</span></div>
+  </section>
+
+  <section id="profileView" class="hidden">
+    <div class="auth-card"><div class="eyebrow">ТВОЙ АККАУНТ</div><h2>Профиль</h2><p class="muted" id="profileEmail"></p>
+      <label>Имя</label><input id="displayName" maxlength="60" placeholder="Как к тебе обращаться">
+      <button class="primary" id="saveProfile" style="width:100%;margin-top:14px">Сохранить профиль</button>
+      <button class="secondary" id="verifyEmail" style="width:100%;margin-top:9px">Отправить письмо подтверждения</button>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom hidden" id="bottomNav"><div class="bottom-inner">
+  <button class="nav active" id="homeNav"><span>♡</span>Письма</button>
+  <button class="nav" id="writeNav"><span>✎</span>Написать</button>
+  <button class="nav" id="profileNav"><span>☺</span>Профиль</button>
+</div></nav>
+
+<div class="overlay" id="editorOverlay"><div class="sheet">
+  <div class="sheet-head"><h2 id="editorTitle">Новое письмо</h2><button class="close" id="closeEditor">×</button></div>
+  <form id="letterForm">
+    <input type="hidden" id="letterId">
+    <div class="two"><div><label>Кому</label><input id="toName" maxlength="100" placeholder="Имя получателя"></div><div><label>От кого</label><input id="fromName" maxlength="100" placeholder="Твоё имя"></div></div>
+    <label>Тема письма</label><input id="subject" maxlength="140" required placeholder="Письмо тебе">
+    <label>Текст письма</label><textarea id="body" maxlength="30000" required placeholder="Напиши всё, что хочется сказать..."></textarea>
+    <div class="sheet-actions"><button type="button" class="secondary" id="cancelEditor">Отмена</button><button class="primary" id="saveLetter">Сохранить письмо</button></div>
+  </form>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js";
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const CONFIG_KEY = "lovemail_firebase_config_v1";
+  let app, auth, db, storage, user = null, authMode = "login", unsubscribeLetters = null, letters = [], showFavorites = false, currentEdit = null;
+  function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3200)}
+  function show(view){
+    ["configView","authView","homeView","profileView"].forEach(id=>$(id).classList.toggle("hidden",id!==view));
+    $("bottomNav").classList.toggle("hidden",!user || view==="configView" || view==="authView");
+    $("logoutBtn").classList.toggle("hidden",!user);
+  }
+  function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+  function plural(n){return n===1?"письмо":n>=2&&n<=4?"письма":"писем"}
+  function loadConfig(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"null")}catch{return null}}
+  function validConfig(c){return c && c.apiKey && c.authDomain && c.projectId && c.appId}
+  function connect(c){
+    app=initializeApp(c);auth=getAuth(app);db=getFirestore(app);if(c.storageBucket)storage=getStorage(app);
+    onAuthStateChanged(auth,u=>{
+      user=u;if(unsubscribeLetters){unsubscribeLetters();unsubscribeLetters=null}
+      if(u){$("profileLine").textContent=(u.displayName||u.email||"Аккаунт")+" · синхронизация включена";$("profileEmail").textContent=u.email||"";$("displayName").value=u.displayName||"";show("homeView");listenLetters()}
+      else{letters=[];renderLetters();show("authView")}
+    });
+  }
+  function setAuthMode(mode){authMode=mode;$("loginTab").classList.toggle("active",mode==="login");$("signupTab").classList.toggle("active",mode==="signup");$("authSubmit").textContent=mode==="login"?"Войти":"Создать аккаунт";$("forgotBtn").classList.toggle("hidden",mode!=="login")}
+  function listenLetters(){
+    const q=query(collection(db,"users",user.uid,"letters"),orderBy("createdAt","desc"));
+    unsubscribeLetters=onSnapshot(q,snap=>{letters=snap.docs.map(d=>({id:d.id,...d.data()}));renderLetters()},err=>toast("Ошибка синхронизации: "+err.message));
+  }
+  function renderLetters(){
+    const term=$("searchInput").value.trim().toLowerCase();
+    const filtered=letters.filter(l=>(!showFavorites||l.favorite)&&(!term||[l.subject,l.body,l.toName,l.fromName].join(" ").toLowerCase().includes(term)));
+    $("letterCount").textContent=letters.length+" "+plural(letters.length);$("empty").classList.toggle("hidden",filtered.length>0);
+    $("letters").innerHTML="";
+    filtered.forEach(letter=>{
+      const card=document.createElement("article");card.className="letter";
+      const date=letter.createdAt?.toDate?letter.createdAt.toDate():new Date(letter.updatedAt?.toDate?.()||Date.now());
+      card.innerHTML=`<div class="letter-top"><div><h3>${escapeHtml(letter.subject||"Письмо тебе")}</h3><div class="to">${letter.toName?"Для: "+escapeHtml(letter.toName):""}${letter.fromName?" · От: "+escapeHtml(letter.fromName):""}</div></div><span class="letter-date">${date.toLocaleDateString("ru-RU",{day:"numeric",month:"short",year:"numeric"})}</span></div><p class="preview">${escapeHtml((letter.body||"").length>210?letter.body.slice(0,210)+"…":letter.body||"")}</p><div class="actions"><button class="secondary fav">${letter.favorite?"♥ В избранном":"♡ В избранное"}</button><button class="secondary edit">Изменить</button><button class="secondary danger delete">Удалить</button></div>`;
+      card.querySelector(".fav").onclick=()=>saveFavorite(letter);card.querySelector(".edit").onclick=()=>openEditor(letter);card.querySelector(".delete").onclick=()=>removeLetter(letter);$("letters").appendChild(card);
+    });
+  }
+  async function saveFavorite(letter){try{await setDoc(doc(db,"users",user.uid,"letters",letter.id),{favorite:!letter.favorite,updatedAt:serverTimestamp()},{merge:true})}catch(e){toast("Не удалось обновить: "+e.message)}}
+  async function removeLetter(letter){if(!confirm("Удалить это письмо?"))return;try{await deleteDoc(doc(db,"users",user.uid,"letters",letter.id));toast("Письмо удалено")}catch(e){toast("Не удалось удалить: "+e.message)}}
+  function openEditor(letter=null){currentEdit=letter;$("letterForm").reset();$("letterId").value=letter?.id||"";$("toName").value=letter?.toName||"";$("fromName").value=letter?.fromName||"";$("subject").value=letter?.subject||"Письмо тебе";$("body").value=letter?.body||"";$("editorTitle").textContent=letter?"Редактировать письмо":"Новое письмо";$("editorOverlay").classList.add("show")}
+  function closeEditor(){$("editorOverlay").classList.remove("show");currentEdit=null}
+  async function saveLetter(e){
+    e.preventDefault();if(!user)return;const btn=$("saveLetter");btn.disabled=true;
+    try{
+      const id=$("letterId").value||crypto.randomUUID();
+      const payload={subject:$("subject").value.trim()||"Письмо тебе",toName:$("toName").value.trim(),fromName:$("fromName").value.trim(),body:$("body").value.trim(),favorite:currentEdit?.favorite||false,updatedAt:serverTimestamp()};
+      if(!currentEdit)payload.createdAt=serverTimestamp();
+      await setDoc(doc(db,"users",user.uid,"letters",id),payload,{merge:true});closeEditor();toast("Письмо сохранено и синхронизировано");
+    }catch(err){toast("Ошибка сохранения: "+err.message)}finally{btn.disabled=false}
+  }
+
+  $("saveConfig").onclick=()=>{const c={apiKey:$("apiKey").value.trim(),authDomain:$("authDomain").value.trim(),projectId:$("projectId").value.trim(),storageBucket:$("storageBucket").value.trim(),appId:$("appId").value.trim()};if(!validConfig(c)){toast("Заполни API Key, Auth Domain, Project ID и App ID");return}localStorage.setItem(CONFIG_KEY,JSON.stringify(c));location.reload()};
+  $("loginTab").onclick=()=>setAuthMode("login");$("signupTab").onclick=()=>setAuthMode("signup");
+  $("authForm").onsubmit=async e=>{e.preventDefault();const btn=$("authSubmit");btn.disabled=true;try{if(authMode==="login")await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);else{const cred=await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);await sendEmailVerification(cred.user);toast("Аккаунт создан. Проверь почту для подтверждения.")}}catch(err){toast(err.message)}finally{btn.disabled=false}};
+  $("forgotBtn").onclick=async()=>{const email=$("email").value.trim();if(!email){toast("Сначала введи электронную почту");return}try{await sendPasswordResetEmail(auth,email);toast("Письмо для сброса пароля отправлено")}catch(e){toast(e.message)}};
+  $("logoutBtn").onclick=()=>signOut(auth);
+  $("newLetterBtn").onclick=()=>openEditor();$("writeNav").onclick=()=>openEditor();
+  $("homeNav").onclick=()=>show("homeView");$("profileNav").onclick=()=>show("profileView");
+  $("closeEditor").onclick=closeEditor;$("cancelEditor").onclick=closeEditor;$("letterForm").onsubmit=saveLetter;
+  $("searchInput").oninput=renderLetters;
+  $("favoritesFilter").onclick=()=>{showFavorites=!showFavorites;$("favoritesFilter").textContent=showFavorites?"♥ Все письма":"♡ Избранное";renderLetters()};
+  $("saveProfile").onclick=async()=>{try{await updateProfile(user,{displayName:$("displayName").value.trim()});$("profileLine").textContent=($("displayName").value.trim()||user.email)+" · синхронизация включена";toast("Профиль обновлён")}catch(e){toast(e.message)}};
+  $("verifyEmail").onclick=async()=>{try{await sendEmailVerification(user);toast("Письмо подтверждения отправлено")}catch(e){toast(e.message)}};
+  $("editorOverlay").addEventListener("click",e=>{if(e.target===$("editorOverlay"))closeEditor()});
+
+  const config=loadConfig();if(validConfig(config)){try{connect(config)}catch(e){toast("Ошибка Firebase: "+e.message);show("configView")}}else show("configView");setAuthMode("login");
+  if("serviceWorker" in navigator && location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
