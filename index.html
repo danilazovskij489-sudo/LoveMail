@@ -156,9 +156,11 @@
 
 <script type="module">
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, STORAGE_BUCKET } from "./supabase-config.js";
 (() => {
   const $ = id => document.getElementById(id);
   const CONFIG_KEY = "lovemail_supabase_config_v1";
+  const DEFAULT_CONFIG = {url:SUPABASE_URL,anonKey:SUPABASE_ANON_KEY,bucket:STORAGE_BUCKET};
   let sb=null,user=null,authMode="login",lettersChannel=null,bucketName="";
   let letters=[],pendingFiles=[],existingPhotos=[],showFavorites=false,currentEdit=null,replyTo=null;
   const expanded=new Set();
@@ -178,7 +180,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
     try{if(url)url=new URL(url).origin}catch{url=url.replace(/\/+$/,"")}
     return {url,anonKey:String(raw.anonKey||"").trim(),bucket:String(raw.bucket||"").trim()};
   }
-  function loadConfig(){try{return normalizeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY)||"null"))}catch{return {url:"",anonKey:"",bucket:""}}}
+  function loadConfig(){try{return normalizeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY)||"null")||DEFAULT_CONFIG)}catch{return normalizeConfig(DEFAULT_CONFIG)}}
   function validateConfig(c){
     if(!c.url)return "Укажи Project URL";
     if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(c.url))return "Project URL должен иметь формат https://xxxx.supabase.co";
