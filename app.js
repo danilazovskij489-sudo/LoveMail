@@ -50,8 +50,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   const configKey = "lovemail_supabase_config_v1",
     demoKey = "love_demo_mail_v2";
   const site = { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, bucket: STORAGE_BUCKET };
-  const cfg = read(configKey) || (site?.url && site.anonKey && !read("love_local", false) ? site : null),
-    demo = !cfg;
+  const preferences = read(configKey);
+  const cfg = preferences?.url && preferences.anonKey ? preferences : site;
+  const demo =
+    !cfg.url ||
+    !cfg.anonKey ||
+    new URLSearchParams(location.search).get("demo") === "1" ||
+    read("love_local", false);
   const demos = [
     { id: "anya", email: "anya@example.test", display_name: "Аня" },
     { id: "max", email: "max@example.test", display_name: "Макс" },
@@ -99,6 +104,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   const authMsg = (e) =>
     ({
       "Invalid login credentials": "Неверный адрес или пароль.",
+      "Signups not allowed for otp": "Для первого входа создайте аккаунт.",
+      "Email rate limit exceeded": "Попробуйте позже или войдите с паролем.",
       "Email not confirmed": "Сначала подтвердите адрес почты.",
       "Failed to fetch": "Нет связи с сервером. Проверьте подключение.",
     })[e.message] || e.message;
@@ -114,6 +121,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("warning").textContent = t;
   }
   function close() {
+    if (!user) afterLogin = null;
     if ($("modal").open) $("modal").close();
     $("sheet").replaceChildren();
     activeLetter = null;
@@ -221,7 +229,6 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     const count = letters.filter(unread).length;
     $("badge").hidden = !count;
     $("badge").textContent = count;
-    document.title = (count ? "(" + count + ") " : "") + "LoveMail — Живые открытки и письма";
     selected("[data-folder]", "folder", folder);
     if (page !== "mail") return;
     $("demoHint").hidden = !demo;
@@ -407,6 +414,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       if (p.file) URL.revokeObjectURL(p.url);
     });
   }
+  function quickContacts() {
+    $("quick").innerHTML = contacts
+      .filter((c) => c.id !== user.id)
+      .slice(0, 4)
+      .map((c) => btn("recipient", who(c.email), "", "link", c.email))
+      .join("");
+  }
   function openEditor({ card, reply, edit, to, draft } = {}) {
     if (!draft && (reply || edit)) {
       const savedDraft = drafts().find((d) =>
@@ -450,11 +464,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("demoSend").textContent = demo
       ? "Демо · Отправка только между тестовыми профилями на этом устройстве."
       : "";
-    $("quick").innerHTML = contacts
-      .filter((c) => c.id !== user.id)
-      .slice(0, 4)
-      .map((c) => btn("recipient", who(c.email), "", "link", c.email))
-      .join("");
+    quickContacts();
     const orig = byId(compose.reply_to);
     $("quoted").hidden = !orig;
     $("quoted").textContent = orig
@@ -814,6 +824,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       contacts = data;
     }
     renderPeople();
+    if (compose) quickContacts();
     renderMail();
   }
   function subscribe() {
@@ -828,8 +839,12 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       .subscribe();
   }
   function account() {
-    $("profile").innerHTML =
-      `<span class="avatar">${esc((user?.display_name || user?.email || "Я")[0].toUpperCase())}</span>${icon("down")}`;
+    $("profile").innerHTML = user
+      ? `<span class="avatar">${esc((user.display_name || user.email || "Я")[0].toUpperCase())}</span>${icon("down")}`
+      : "Войти";
+    $("profile").setAttribute("aria-label", user ? "Профиль и настройки" : "Войти в LoveMail");
+    $("footerAction").textContent = demo ? "Войти в LoveMail" : user ? "Мой профиль" : "Войти";
+    $("footerAction").dataset.action = demo ? "leaveDemo" : "profile";
     $("status").textContent = demo
       ? "Демо · Письма хранятся в этом браузере"
       : user
@@ -854,6 +869,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("find").value = "";
     $("letters").replaceChildren();
     $("contacts").replaceChildren();
+    $("addresses").replaceChildren();
     $("live").replaceChildren();
     $("compose").reset();
     $("quick").replaceChildren();
@@ -864,8 +880,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     subscribe();
     show(initial || !user ? "gallery" : "mail");
     if (!user) {
-      document.title = "LoveMail — Живые открытки и письма";
-      auth();
+      afterLogin = null;
       return;
     }
     if (!demo) {
@@ -886,6 +901,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     }
     refresh();
     directory();
+    resumeAfterLogin();
   }
   function profile() {
     if (!user) {
@@ -899,7 +915,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           ? `<p>Демо-почта работает только в этом браузере. Для переписки с другими людьми подключите Supabase.</p>${btn("switch", "Перейти в профиль «" + other().display_name + "»", "people", "primary")}`
           : `<label for="name">Имя в LoveMail</label><input id="name" maxlength="60" value="${esc(user.display_name)}">${btn("name", "Сохранить имя", "pen", "primary")}${btn("logout", "Выйти")}`
       }
- ${btn("settings", "Настройки почты", "settings")}</div>`,
+ ${demo ? btn("leaveDemo", "Войти в LoveMail", "mail") : btn("reset", "Открыть демо", "", "link")}
+ <details><summary>Дополнительно</summary>${btn("settings", "Настройки подключения", "settings", "link")}</details></div>`,
     );
   }
   function settings() {
@@ -910,7 +927,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
  <label for="url">Project URL</label><input id="url" type="url" required placeholder="https://….supabase.co" value="${esc(cfg?.url || site?.url)}">
  <label for="publicKey">Publishable или anon key</label><input id="publicKey" required autocomplete="off" value="${esc(cfg?.anonKey || site?.anonKey)}">
  <label for="bucket">Storage Bucket для фото · необязательно</label><input id="bucket" value="${esc(cfg?.bucket || site?.bucket)}">
- <button class="primary">Проверить и подключить</button>${demo ? "" : btn("reset", "Вернуться в демо-режим")}</form>`,
+ <button class="primary">Проверить и подключить</button>${site.url && site.anonKey ? btn("useSite", "Использовать настройки сайта") : ""}</form>`,
     );
     $("config").onsubmit = async (e) => {
       e.preventDefault();
@@ -932,59 +949,135 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         if (error) throw error;
         localStorage.removeItem("love_local");
         write(configKey, { url, anonKey, bucket });
-        location.reload();
+        location.replace(mailReturn() + "?login=1");
       } catch (e) {
         notify(authMsg(e));
       }
     };
   }
-  function auth(mode = "login") {
+  // Remember only the requested screen while a user signs in. Do not retain passwords.
+  let afterLogin = null;
+  const lastAddress = "lovemail_address:" + (cfg?.url || "");
+  const mailReturn = () => location.origin + location.pathname;
+  function showSignIn(target) {
+    afterLogin = target;
+    auth();
+  }
+  function resumeAfterLogin() {
+    const target = afterLogin;
+    afterLogin = null;
+    if (target?.action === "choose" && find(target.id)) actions.choose(target.id);
+    else if (target?.action === "write") actions.write();
+    else if (target?.dest === "people") show("people");
+  }
+  function auth(mode = "login", prior = $("email")?.value) {
     if (!client) {
+      if (demo && site.url && site.anonKey) return actions.useSite();
       settings();
       return;
     }
     const reset = mode === "password",
-      signup = mode === "signup";
-    const title = reset ? "Новый пароль" : signup ? "Создать аккаунт" : "Войти в LoveMail";
+      signup = mode === "signup",
+      link = mode === "link";
+    const title = reset
+      ? "Новый пароль"
+      : signup
+        ? "Создать аккаунт"
+        : link
+          ? "Вход по ссылке"
+          : "Войти в LoveMail";
+    const remembered = read(lastAddress, "");
+    const remember = $("remember")?.checked ?? !!remembered;
+    const address = prior ?? (signup ? "" : remembered);
+    const submitLabel = reset
+      ? "Сохранить пароль"
+      : link
+        ? "Получить ссылку"
+        : signup
+          ? "Зарегистрироваться"
+          : "Войти";
     modal(
       title,
-      `<form class="stack" id="auth">${reset ? "" : '<label for="email">Электронная почта</label><input id="email" type="email" autocomplete="email" required>'}
- <label for="password">Пароль · от 6 символов</label><input id="password" type="password" required minlength="6" autocomplete="${signup || reset ? "new" : "current"}">
- <button class="primary">${reset ? "Сохранить" : title}</button>
- ${reset ? "" : btn(signup ? "login" : "signup", signup ? "Уже есть аккаунт" : "Регистрация") + btn("forgot", "Забыли пароль?", "", "link") + btn("settings", "Настройки почты", "settings", "link")}</form>`,
+      `<form class="stack" id="auth" autocomplete="on">
+      ${link ? "<p>Введите почту своего аккаунта LoveMail. Откройте ссылку из письма на устройстве, где хотите войти.</p>" : ""}
+      ${
+        reset
+          ? ""
+          : `<label for="email">Почта</label>
+      <input id="email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name@example.com" value="${esc(address)}" required>`
+      }
+      ${
+        link
+          ? ""
+          : `<div class="row"><label for="password">${signup || reset ? "Пароль · от 6 символов" : "Пароль"}</label>${mode === "login" ? btn("forgot", "Забыли пароль?", "", "link") : ""}</div>
+      <div class="passwordField"><input id="password" name="password" type="password" required ${signup || reset ? 'minlength="6"' : ""} autocomplete="${signup || reset ? "new-password" : "current-password"}">
+      <button class="round" type="button" data-action="reveal" aria-label="Показать пароль" aria-pressed="false">${icon("eye")}</button></div>`
+      }
+      ${reset ? "" : `<label class="remember"><input id="remember" type="checkbox" ${remember ? "checked" : ""}>Запомнить почту на этом устройстве</label>`}
+      <button type="submit" class="primary">${submitLabel}</button>
+      ${mode === "login" ? btn("emailLink", "Войти по ссылке из письма", "mail") + btn("signup", "Создать аккаунт", "", "link") : reset ? "" : btn("login", "Войти с паролем", "", "link")}
+      </form>`,
+      "signin",
     );
-    $("auth").onsubmit = async (e) => {
+    const form = $("auth");
+    if (!reset) {
+      $("remember").onchange = (e) => {
+        if (!e.target.checked) {
+          try {
+            localStorage.removeItem(lastAddress);
+          } catch {}
+        }
+      };
+    }
+    form.onsubmit = async (e) => {
       e.preventDefault();
-      const email = $("email")?.value.trim(),
-        password = $("password").value;
-      const submit = e.target.querySelector("button");
+      const email = $("email")?.value.trim();
+      const password = $("password")?.value;
+      const saveAddress = $("remember")?.checked;
+      const submit = form.querySelector('[type="submit"]');
+      if (submit.disabled) return;
       submit.disabled = true;
+      submit.textContent = link ? "Отправляем…" : "Подождите…";
       try {
         const { data, error } = reset
           ? await client.auth.updateUser({ password })
-          : signup
-            ? await client.auth.signUp({
+          : link
+            ? await client.auth.signInWithOtp({
                 email,
-                password,
-                options: { emailRedirectTo: location.href.split(/[?#]/)[0] },
+                options: { shouldCreateUser: false, emailRedirectTo: mailReturn() },
               })
-            : await client.auth.signInWithPassword({ email, password });
+            : signup
+              ? await client.auth.signUp({ email, password, options: { emailRedirectTo: mailReturn() } })
+              : await client.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        if (!reset && saveAddress) {
+          try {
+            write(lastAddress, email);
+          } catch {}
+        }
+        if (!form.isConnected) return;
         if (reset) {
           close();
           notify("Пароль сохранён");
-        }
-        if (signup && !data.session) {
-          auth();
+        } else if (link) {
+          modal(
+            "Проверьте почту",
+            `<div class="stack"><p>Если для <b>${esc(email)}</b> есть аккаунт, откройте ссылку из письма. Проверьте и папку «Спам».</p>${btn("login", "Войти с паролем", "", "primary")}</div>`,
+            "signin",
+          );
+        } else if (signup && !data.session) {
+          auth("login", email);
           notify("Подтвердите адрес по ссылке из письма.");
         }
       } catch (e) {
-        notify(authMsg(e));
+        if (form.isConnected) notify(authMsg(e));
       } finally {
         submit.disabled = false;
+        submit.textContent = submitLabel;
       }
     };
   }
+
   const actions = {
     close,
     profile,
@@ -1108,26 +1201,52 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw error;
     },
-    async reset() {
-      if (user && client) await client.auth.signOut({ scope: "local" });
-      write("love_local", true);
-      localStorage.removeItem(configKey);
-      location.reload();
+    reset() {
+      location.assign(mailReturn() + "?demo=1");
+    },
+    leaveDemo() {
+      if (!cfg.url || !cfg.anonKey) {
+        settings();
+        return;
+      }
+      localStorage.removeItem("love_local");
+      location.replace(mailReturn() + "?login=1");
     },
     login() {
       auth();
+    },
+    emailLink() {
+      auth("link");
+    },
+    reveal() {
+      const field = $("password");
+      const button = $("auth").querySelector('[data-action="reveal"]');
+      const visible = field.type === "password";
+      field.type = visible ? "text" : "password";
+      button.setAttribute("aria-pressed", String(visible));
+      button.setAttribute("aria-label", visible ? "Скрыть пароль" : "Показать пароль");
+    },
+    useSite() {
+      if (!site.url || !site.anonKey) {
+        settings();
+        return;
+      }
+      localStorage.removeItem("love_local");
+      localStorage.removeItem(configKey);
+      location.replace(mailReturn() + "?login=1");
     },
     signup() {
       auth("signup");
     },
     async forgot() {
       const email = $("email").value.trim();
-      if (!email) {
+      if (!email || !$("email").validity.valid) {
+        $("email").focus();
         notify("Введите адрес электронной почты");
         return;
       }
       const { error } = await client.auth.resetPasswordForEmail(email, {
-        redirectTo: location.href.split(/[?#]/)[0],
+        redirectTo: mailReturn(),
       });
       if (error) throw error;
       notify("Проверьте почту для восстановления пароля.");
@@ -1155,7 +1274,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         return;
       }
       if (!user && ((dest && dest !== "gallery") || ["write", "choose", "profile"].includes(action))) {
-        auth();
+        showSignIn({ action, id, dest });
         return;
       }
       if (dest) {
@@ -1244,18 +1363,37 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   if (demo) login(demos.find((u) => u.id === read("love_profile")) || demos[0], true);
   else {
     account();
-    gallery();
     selected("nav button", "page", "gallery");
+    // Make the gallery usable even when the network is slow during sign-in.
+    const showGallery = () => {
+      if (!user && !$("grid").children.length) {
+        saved = read(key("saved"), []);
+        gallery();
+      }
+    };
+    setTimeout(showGallery, 400);
+    // Keep the SDK's default storage key so returning users retain their existing login.
     try {
-      client = supabase.createClient(cfg.url, cfg.anonKey);
+      client = supabase.createClient(cfg.url, cfg.anonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      });
     } catch {
-      warn("Проверьте URL и публичный ключ в настройках почты.");
+      gallery();
+      warn("Не удалось подключиться к почте. Проверьте настройки подключения.");
       settings();
       return;
     }
     client.auth.onAuthStateChange((event, session) =>
       setTimeout(() => {
         const u = session?.user;
+        if (!u && !user && event === "INITIAL_SESSION") {
+          showGallery();
+          const params = new URLSearchParams(location.search);
+          if (params.get("setup") === "1") settings();
+          else if (params.get("login") === "1") auth();
+          return;
+        }
+        if (!u && !user && event === "SIGNED_OUT") return;
         login(u ? { id: u.id, email: u.email, display_name: u.user_metadata?.display_name } : null);
         if (event === "PASSWORD_RECOVERY") auth("password");
       }, 0),

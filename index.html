@@ -4,7 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#fffaf7" />
-    <title>LoveMail — Живые открытки и письма</title>
+    <title>LoveMail</title>
+    <meta name="application-name" content="LoveMail" />
+    <meta name="apple-mobile-web-app-title" content="LoveMail" />
+    <meta property="og:site_name" content="LoveMail" />
+    <meta property="og:title" content="LoveMail" />
+    <meta name="description" content="Личные письма и живые открытки для близких." />
     <link rel="icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./style.css" />
@@ -25,7 +30,7 @@
         </nav>
         <div class="account">
           <button class="primary" data-action="write" data-icon="pen">Написать</button>
-          <button id="profile" data-action="profile" aria-label="Профиль и настройки"></button>
+          <button id="profile" data-action="profile">Войти</button>
         </div>
       </div>
     </header>
@@ -158,8 +163,8 @@
       </section>
     </main>
     <footer class="wrap">
-      <span id="status"></span
-      ><button class="link" data-action="settings" data-icon="settings">Настройки почты</button>
+      <span id="status"></span>
+      <button id="footerAction" class="link" data-action="profile">Войти в LoveMail</button>
     </footer>
     <dialog id="modal" aria-labelledby="modalHeading"><div id="sheet"></div></dialog>
     <div id="toast" role="status" hidden></div>

@@ -1412,3 +1412,85 @@ body:has(dialog[open]) main .art g {
     animation: none;
   }
 }
+.signin {
+  width: min(410px, 94vw);
+  background: #fffaf8;
+}
+.signin .cap h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 21px;
+}
+.signin .cap h2::before {
+  content: "";
+  display: inline-block;
+  background: url(./icon.svg) center/contain no-repeat;
+  width: 35px;
+  height: 35px;
+  flex-shrink: 0;
+}
+.signin .stack {
+  gap: 13px;
+}
+.signin .stack .row {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.signin .stack .row label {
+  margin: 0;
+}
+.signin .stack .row .link {
+  font-weight: 600;
+  font-size: 13px;
+}
+.passwordField {
+  position: relative;
+}
+.passwordField input {
+  padding-right: 49px;
+}
+.passwordField button {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  color: var(--muted);
+}
+.passwordField button[aria-pressed="true"] {
+  color: var(--rose);
+  background: var(--pink);
+}
+.signin .remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 1px 0 3px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.remember input {
+  flex-shrink: 0;
+  accent-color: var(--rose);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+#profile:not(:has(.avatar)) {
+  color: var(--rose);
+  min-height: 40px;
+}
+@media (max-width: 365px) {
+  .account .primary .ico {
+    display: none;
+  }
+  .account {
+    gap: 7px;
+  }
+  .signin .cap h2 {
+    font-size: 18px;
+  }
+}
