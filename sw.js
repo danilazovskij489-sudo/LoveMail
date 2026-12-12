@@ -1,4 +1,4 @@
-const CACHE = "lovemail-postcards-v2";
+const CACHE = "lovemail-postcards-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,7 +9,19 @@ const ASSETS = [
   "./supabase-config.js",
   "./cards.js",
   "./app.js",
+  "./premium.js",
+  "./premium/gold-cats.webp",
+  "./premium/gold-polar.webp",
+  "./premium/gold-rose.webp",
+  "./premium/gold-sails.webp",
+  "./premium/gold-sakura.webp",
   "./assets/grain.svg",
+  "./assets/lora-cyrillic-600-normal.woff2",
+  "./assets/lora-latin-600-normal.woff2",
+  "./assets/manrope-cyrillic-wght-normal.woff2",
+  "./assets/manrope-latin-wght-normal.woff2",
+  "./assets/marck-script-cyrillic-400-normal.woff2",
+  "./assets/marck-script-latin-400-normal.woff2",
 ];
 self.addEventListener("install", (event) =>
   event.waitUntil(

@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+supabase/.temp/
+*.zip
+private4k/
+lovemail-4k/
+gold-*.webp
+!premium/gold-*.webp
+__pycache__/

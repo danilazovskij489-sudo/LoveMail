@@ -1494,3 +1494,226 @@ body:has(dialog[open]) main .art g {
     font-size: 18px;
   }
 }
+
+/* Золотая коллекция */
+.filters :is([data-type="premium"], [data-design="premium"]) {
+  color: #834708;
+  border-color: #e7c592;
+  background: #fff3dc;
+}
+.filters :is([data-type="premium"], [data-design="premium"]).active {
+  color: #fff1cd;
+  background: #502a42;
+  border-color: #502a42;
+}
+#collection:not([hidden]),
+.edition {
+  display: grid;
+  gap: 6px;
+  color: #ffefcf;
+  background: radial-gradient(ellipse at right top, #713a50, transparent 70%), #281f3b;
+  font-size: 14px;
+  padding: 18px 22px;
+}
+#collection {
+  margin: 0 0 22px;
+  border-radius: 18px;
+}
+#collection b {
+  font:
+    600 23px/1.3 Lora,
+    serif;
+}
+#collection span,
+.edition small {
+  color: #fff6e8;
+}
+.edition {
+  text-align: center;
+  font-weight: 700;
+}
+.edition small {
+  font-weight: 500;
+  line-height: 1.55;
+}
+.price,
+.fullSize {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 1;
+  padding: 6px 11px;
+  border-radius: 20px;
+  border: 1px solid #f4d5a4aa;
+  color: #fff0c7;
+  background: #24172dee;
+  font-size: 13px;
+  font-weight: 800;
+}
+.fullSize {
+  bottom: 18px;
+  left: 18px;
+}
+.foil {
+  position: relative;
+  background: #321b33;
+  aspect-ratio: 10/11;
+}
+.foil img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.foil i {
+  position: absolute;
+  display: block;
+  width: 5%;
+  aspect-ratio: 1;
+  background: #fff6b8;
+  clip-path: polygon(50% 0, 58% 40%, 100% 50%, 58% 60%, 50% 100%, 42% 60%, 0 50%, 42% 40%);
+  animation: glint ease-in-out infinite;
+}
+.gold-sakura i,
+.gold-polar i {
+  width: 2%;
+  clip-path: none;
+  border-radius: 90% 15% 80% 20%;
+  background: #ffe5ef;
+  animation-name: petals;
+}
+.gold-polar i {
+  border-radius: 50%;
+  background: white;
+  width: 1.35%;
+}
+.gold-sails i {
+  animation-name: sunrise;
+}
+.gold-rose i {
+  background: #ffe399;
+  animation-name: gild;
+}
+@keyframes glint {
+  0%,
+  35%,
+  90%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1) rotate(90deg);
+  }
+}
+@keyframes petals {
+  0% {
+    transform: translate(-400%, -2300%) rotate(0);
+    opacity: 0;
+  }
+  32%,
+  70% {
+    opacity: 0.94;
+  }
+  100% {
+    transform: translate(260%, 1800%) rotate(300deg);
+    opacity: 0;
+  }
+}
+@keyframes sunrise {
+  0%,
+  100% {
+    transform: translateY(200%) scale(0.1);
+    opacity: 0;
+  }
+  45% {
+    transform: translateY(-80%) scale(0.8);
+    opacity: 1;
+  }
+}
+@keyframes gild {
+  0%,
+  100% {
+    opacity: 0;
+    transform: rotate(0) scale(0.15);
+  }
+  50% {
+    opacity: 0.92;
+    transform: rotate(180deg) scale(0.95);
+  }
+}
+.paused .foil i,
+.still .foil i,
+body:has(dialog[open]) main .foil i {
+  animation-play-state: paused;
+}
+#payment {
+  font-size: 13px;
+  flex: 1;
+  align-self: center;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+#payment .plain {
+  min-height: 28px;
+  font-size: 13px;
+}
+#chooser button {
+  min-width: 0;
+}
+@media (min-width: 1051px) {
+  #collection:not([hidden]) + #grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+@media (max-width: 930px) {
+  #categories small,
+  #categories [data-type="saved"] span {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  #categories button:not([data-type="saved"]) .ico {
+    display: none;
+  }
+  #categories button {
+    padding: 6px clamp(4px, 1.8vw, 10px);
+  }
+  #collection {
+    padding: 16px;
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+  #collection b {
+    font-size: 18px;
+  }
+  .price {
+    font-size: 11px;
+    padding: 4px 8px;
+    left: 8px;
+    bottom: 8px;
+  }
+  .dialogActions:has(#payment) {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  #payment .primary {
+    padding: 9px 10px;
+  }
+}
+@media (max-width: 370px) {
+  #categories button {
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+}
+
+.scene {
+  aspect-ratio: 10 / 11;
+  display: block;
+  background: var(--pink);
+  border-radius: inherit;
+}

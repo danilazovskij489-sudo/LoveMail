@@ -10,21 +10,21 @@ alter table public.profiles enable row level security;
 
 drop policy if exists "profiles_select_authenticated" on public.profiles;
 create policy "profiles_select_authenticated" on public.profiles
-  for select to authenticated using (auth.uid() = id);
+  for select to authenticated using ((select auth.uid()) = id);
 
 drop policy if exists "profiles_upsert_own" on public.profiles;
 create policy "profiles_upsert_own" on public.profiles
-  for insert to authenticated with check (auth.uid() = id);
+  for insert to authenticated with check ((select auth.uid()) = id);
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
-  for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+  for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
 create or replace function public.handle_new_user_profile()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   insert into public.profiles (id, email, display_name, updated_at)
@@ -55,62 +55,6 @@ on conflict (id) do update
   set email = excluded.email,
       display_name = coalesce(nullif(excluded.display_name, ''), public.profiles.display_name),
       updated_at = now();
-
-create or replace function public.list_registered_users()
-returns table(id uuid, email text, display_name text)
-language sql
-security definer
-set search_path = public, auth
-as $$
-  select u.id,
-       lower(u.email),
-       coalesce(nullif(p.display_name, ''), u.raw_user_meta_data ->> 'display_name', '')
-  from auth.users u
-  left join public.profiles p on p.id = u.id
-  where auth.uid() is not null
-    and coalesce(u.email, '') <> ''
-    and u.email_confirmed_at is not null
-  order by lower(u.email);
-$$;
-
-revoke all on function public.list_registered_users() from public, anon;
-grant execute on function public.list_registered_users() to authenticated;
-
-create or replace function public.check_registered_recipient(target_email text)
-returns table(user_id uuid, email text, display_name text)
-language plpgsql
-security definer
-set search_path = public, auth
-as $$
-declare
-  norm_email text := lower(trim(coalesce(target_email, '')));
-begin
-  if norm_email = '' or auth.uid() is null then
-    return;
-  end if;
-
-  return query
-  select p.id, lower(p.email), coalesce(p.display_name, '')
-  from public.profiles p
-  join auth.users u on u.id = p.id
-  where lower(p.email) = norm_email
-    and u.email_confirmed_at is not null
-  limit 1;
-
-  if not found then
-    return query
-    select u.id, lower(u.email), coalesce(u.raw_user_meta_data ->> 'display_name', '')
-    from auth.users u
-    where lower(u.email) = norm_email
-      and u.email_confirmed_at is not null
-    limit 1;
-  end if;
-end;
-$$;
-
-grant execute on function public.check_registered_recipient(text) to authenticated;
-
-revoke all on function public.check_registered_recipient(text) from public, anon;
 
 create table if not exists public.letters (
   id text primary key,
@@ -144,21 +88,21 @@ alter table public.letters enable row level security;
 drop policy if exists "letters_select_participants" on public.letters;
 create policy "letters_select_participants" on public.letters
   for select to authenticated using (
-    auth.uid() = user_id
-    or auth.uid() = recipient_id
+    (select auth.uid()) = user_id
+    or (select auth.uid()) = recipient_id
   );
 
 drop policy if exists "letters_insert_own" on public.letters;
 create policy "letters_insert_own" on public.letters
-  for insert to authenticated with check (auth.uid() = user_id);
+  for insert to authenticated with check ((select auth.uid()) = user_id);
 
 drop policy if exists "letters_update_own" on public.letters;
 create policy "letters_update_own" on public.letters
-  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 drop policy if exists "letters_delete_own" on public.letters;
 create policy "letters_delete_own" on public.letters
-  for delete to authenticated using (auth.uid() = user_id);
+  for delete to authenticated using ((select auth.uid()) = user_id);
 
 alter table public.letters
   add column if not exists card_id text,
@@ -181,24 +125,6 @@ alter table public.letters alter column photos set default '[]'::jsonb;
 alter table public.letters alter column favorite set default false;
 create index if not exists lovemail_sender on public.letters(user_id,created_at desc);
 create index if not exists lovemail_receiver on public.letters(recipient_id,created_at desc);
-
--- Каталог доступен только вошедшим участникам проекта.
-create or replace function public.lovemail_users()
-returns table(id uuid,email text,display_name text)
-language sql stable security definer set search_path = '' as $$
-  select u.id, lower(u.email)::text, coalesce(u.raw_user_meta_data->>'display_name','')
-  from auth.users u where auth.uid() is not null and u.email is not null
-    and u.deleted_at is null and u.email_confirmed_at is not null
-  order by lower(u.email)
-$$;
-create or replace function public.lovemail_recipient(target_email text)
-returns table(user_id uuid,email text,display_name text)
-language sql stable security definer set search_path = '' as $$
-  select u.id,u.email,u.display_name from public.lovemail_users() u
-  where u.email=lower(trim(target_email)) limit 1
-$$;
-revoke all on function public.lovemail_users(),public.lovemail_recipient(text) from public,anon;
-grant execute on function public.lovemail_users(),public.lovemail_recipient(text) to authenticated;
 
 create or replace function public.lovemail_addresses()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -266,16 +192,14 @@ drop policy if exists lm_read on public.letters;
 drop policy if exists lm_insert on public.letters;
 drop policy if exists lm_update on public.letters;
 drop policy if exists lm_delete on public.letters;
-create policy lm_access on public.letters for all to authenticated
-  using (true) with check (true);
 create policy lm_read on public.letters as restrictive for select to public
-  using (auth.uid()=user_id or auth.uid()=recipient_id);
+  using ((select auth.uid())=user_id or (select auth.uid())=recipient_id);
 create policy lm_insert on public.letters as restrictive for insert to public
-  with check (auth.uid()=user_id);
+  with check ((select auth.uid())=user_id);
 create policy lm_update on public.letters as restrictive for update to public
-  using (auth.uid()=user_id) with check (auth.uid()=user_id);
+  using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
 create policy lm_delete on public.letters as restrictive for delete to public
-  using (auth.uid()=user_id);
+  using ((select auth.uid())=user_id);
 do $$
 begin
   if exists(select from pg_publication where pubname='supabase_realtime')
@@ -284,5 +208,78 @@ begin
     alter publication supabase_realtime add table public.letters;
   end if;
 end $$;
+create schema if not exists lovemail_private;
+revoke all on schema lovemail_private from public, anon, authenticated;
+
+-- Ограничиваем каталог участниками текущих переписок. Новый адрес вводят полностью.
+create or replace function public.lovemail_users()
+returns table(id uuid,email text,display_name text)
+language sql stable security definer set search_path = '' as $$
+  with contacts as (
+    select (select auth.uid()) as id
+    union select recipient_id from public.letters where user_id=(select auth.uid())
+    union select user_id from public.letters where recipient_id=(select auth.uid())
+  )
+  select u.id, lower(u.email)::text, left(coalesce(u.raw_user_meta_data->>'display_name',''),60)
+  from auth.users u join contacts c on c.id=u.id
+  where u.email is not null and u.deleted_at is null and u.email_confirmed_at is not null
+  order by lower(u.email)
+$$;
+create or replace function public.lovemail_recipient(target_email text)
+returns table(user_id uuid,email text,display_name text)
+language sql stable security definer set search_path = '' as $$
+  select u.id,lower(u.email)::text,left(coalesce(u.raw_user_meta_data->>'display_name',''),60)
+  from auth.users u where (select auth.uid()) is not null and u.deleted_at is null
+    and u.email_confirmed_at is not null and lower(u.email)=lower(trim(target_email)) limit 1
+$$;
+create or replace function public.list_registered_users()
+returns table(id uuid,email text,display_name text)
+language sql stable security invoker set search_path = '' as $$
+  select * from public.lovemail_users()
+$$;
+create or replace function public.check_registered_recipient(target_email text)
+returns table(user_id uuid,email text,display_name text)
+language sql stable security invoker set search_path = '' as $$
+  select * from public.lovemail_recipient(target_email)
+$$;
+revoke all on function public.lovemail_users(),public.lovemail_recipient(text),
+ public.list_registered_users(),public.check_registered_recipient(text) from public,anon;
+grant execute on function public.lovemail_users(),public.lovemail_recipient(text),
+ public.list_registered_users(),public.check_registered_recipient(text) to authenticated;
+revoke all on function public.handle_new_user_profile(),public.lovemail_addresses() from public,anon,authenticated;
+
+drop policy if exists letters_insert_sender on public.letters;
+drop policy if exists letters_update_sender on public.letters;
+drop policy if exists letters_delete_sender on public.letters;
+drop policy if exists profiles_insert_own on public.profiles;
+drop policy if exists profiles_select_own on public.profiles;
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('lovemail-photos','lovemail-photos',false,5242880,array['image/jpeg','image/webp','image/png','image/gif'])
+on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+-- Принадлежность проверяем по папке отправителя и точному пути в письме.
+create or replace function lovemail_private.photo_access(filename text)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select (select auth.uid())::text=split_part(filename,'/',1)
+  or exists(select from public.letters l
+    where l.recipient_id=(select auth.uid())
+    and l.user_id::text=split_part(filename,'/',1)
+    and l.photos @> jsonb_build_array(jsonb_build_object('path',filename)))
+$$;
+revoke all on function lovemail_private.photo_access(text) from public;
+grant execute on function lovemail_private.photo_access(text) to authenticated;
+drop policy if exists lovemail_photos_upload_own on storage.objects;
+drop policy if exists lovemail_photos_update_own on storage.objects;
+drop policy if exists lovemail_photos_delete_own on storage.objects;
+drop policy if exists lm_photo_view on storage.objects;
+drop policy if exists lm_photo_limit on storage.objects;
+create policy lm_photo_view on storage.objects for select to authenticated
+  using(bucket_id='lovemail-photos' and lovemail_private.photo_access(name));
+create policy lm_photo_limit on storage.objects as restrictive for select to authenticated
+  using(bucket_id<>'lovemail-photos' or lovemail_private.photo_access(name));
+create policy lovemail_photos_upload_own on storage.objects for insert to authenticated
+  with check(bucket_id='lovemail-photos' and split_part(name,'/',1)=(select auth.uid())::text);
+create policy lovemail_photos_delete_own on storage.objects for delete to authenticated
+  using(bucket_id='lovemail-photos' and split_part(name,'/',1)=(select auth.uid())::text);
 notify pgrst,'reload schema';
 commit;

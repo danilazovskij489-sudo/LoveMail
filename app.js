@@ -1,3 +1,4 @@
+import { collection, paidCard, foil, showOriginal, requestPayment } from "./premium.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, STORAGE_BUCKET } from "./supabase-config.js";
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
@@ -5,7 +6,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 (() => {
   const $ = (id) => document.getElementById(id);
   const all = (s) => Array.from(document.querySelectorAll(s));
-  const { cards, art, find } = Postcards;
+  const { cards, art: freeArt, find } = Postcards;
+  cards.push(...collection);
+  const art = (c, mini = false) => (paidCard(c) ? foil(c, mini) : freeArt(c, mini));
   const esc = (t) =>
     String(t ?? "").replace(
       /[&<>"']/g,
@@ -51,7 +54,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     demoKey = "love_demo_mail_v2";
   const site = { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, bucket: STORAGE_BUCKET };
   const preferences = read(configKey);
-  const cfg = preferences?.url && preferences.anonKey ? preferences : site;
+  const cfg = preferences?.url && preferences.anonKey && preferences.url !== site.url ? preferences : site;
   const demo =
     !cfg.url ||
     !cfg.anonKey ||
@@ -91,16 +94,39 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           minute: "2-digit",
         })
       : "";
-  const byId = (id) => letters.find((l) => l.id === id);
+  let letterIndex = new Map(),
+    names = new Map();
+  const byId = (id) => letterIndex.get(id);
   const mine = (l) => l.user_id === user.id;
   const received = (l) => l.recipient_id === user.id;
   const unread = (l) => received(l) && !l.opened_at;
   const fav = (l) => (mine(l) ? l.favorite : read(key("favorites"), []).includes(l.id));
   const label = (l) => (mine(l) ? l.recipient_email || l.to_name : l.sender_email || l.from_name);
-  const who = (email) => contacts.find((c) => c.email === email)?.display_name || email || "Адрес не указан";
+  const who = (email) => names.get(email) || email || "Адрес не указан";
   const status = (l) =>
     l.opened_at ? "Прочитано" : mine(l) ? (l.recipient_id ? "Отправлено" : "Без получателя") : "Новое";
-  const photoURL = (p) => (p?.file ? p.url : /^https:\/\//i.test(p?.url) ? p.url : "");
+  // Private paths only. Never persist signed URLs in drafts or letters.
+  const storedPhoto = (p) => ({ path: p.path, name: p.name });
+  function photoTag(p, i) {
+    const src = p.file instanceof File && p.url.startsWith("blob:") ? `src="${esc(p.url)}"` : "";
+    return `<img data-photo="${i}" ${src} alt="Фото ${i + 1}">`;
+  }
+  async function loadPhotos(photos = [], container = $("sheet")) {
+    if (!client || !cfg.bucket || !photos.length) return;
+    const targets = Array.from(container.querySelectorAll("img[data-photo]:not([src])"));
+    const paths = targets.map((img) => photos[img.dataset.photo]?.path);
+    if (!paths.length || !paths.every((p) => typeof p === "string" && /^[\w-]+\/[\w.-]+$/.test(p))) return;
+    try {
+      const { data, error } = await client.storage.from(cfg.bucket).createSignedUrls(paths, 600);
+      if (error) throw error;
+      targets.forEach((img, i) => {
+        if (img.isConnected && data[i]?.signedUrl) img.src = data[i].signedUrl;
+        else img.alt = "Фото недоступно";
+      });
+    } catch {
+      targets.forEach((img) => (img.alt = "Ошибка загрузки фото"));
+    }
+  }
   const authMsg = (e) =>
     ({
       "Invalid login credentials": "Неверный адрес или пароль.",
@@ -156,31 +182,166 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     close();
     if (page === "editor" && next !== "editor") {
       releasePhotos();
+      $("live").replaceChildren();
+      $("picked").replaceChildren();
+      $("chooser").replaceChildren();
+      $("compose").reset();
+      $("quoted").textContent = "";
       compose = null;
     }
     page = next;
     all("main>section").forEach((s) => (s.hidden = s.id !== page));
     selected("nav button", "page", page);
-    if (page === "mail") renderMail();
+    observer.disconnect();
     if (page === "gallery") gallery();
+    else if ($("grid").childElementCount) {
+      $("grid").replaceChildren();
+    }
+    if (page === "mail") renderMail();
+    else $("letters").replaceChildren();
     if (page === "people") renderPeople();
     window.scrollTo(0, 0);
   }
-  const observer = new IntersectionObserver((entries) =>
-    entries.forEach((entry) => entry.target.classList.toggle("still", !entry.isIntersecting)),
+  // Build complex SVG scenes only as they approach the viewport.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const el = entry.target;
+        el.classList.toggle("still", !entry.isIntersecting);
+        if (!entry.isIntersecting || !el.isConnected || !el.dataset.scene) continue;
+        const card = find(el.dataset.scene);
+        if (card) el.innerHTML = art(card, el.classList.contains("thumb"));
+        delete el.dataset.scene;
+        if (el.classList.contains("thumb")) observer.unobserve(el);
+      }
+    },
+    { rootMargin: "160px 0px" },
   );
+  const watchScenes = (root) => root.querySelectorAll("[data-scene]").forEach((el) => observer.observe(el));
+  let owned = new Set();
+
+  const locked = (c) => paidCard(c) && !owned.has(c.id);
+  const purchase = () => find(new URLSearchParams(location.search).get("purchase"));
+  const shopAvailable = () => !demo && !!client && cfg.url === site.url;
+  async function loadOwned() {
+    if (!user || demo) return;
+    const g = generation;
+    try {
+      const { data, error } = await client.rpc("lm_my_cards");
+      if (g !== generation || error) return;
+      owned = new Set(data);
+      if (page === "gallery") {
+        for (const tag of all(".price")) {
+          const id = tag.closest("button").dataset.id;
+          tag.textContent = "4K · " + (owned.has(id) ? "Куплено" : "99 ₽");
+        }
+      }
+      const panel = $("payment");
+      if (panel && !panel.dataset.busy && owned.has(panel.dataset.id)) look(panel.dataset.id);
+    } catch {
+      /* Older projects support the free collection only. */
+    }
+  }
+  async function paymentPanel(c) {
+    const panel = $("payment");
+    if (!panel) return;
+    if (!shopAvailable()) {
+      panel.textContent = "Предпросмотр · Покупки доступны только в основной почте LoveMail.";
+      return;
+    }
+    const { mode } = await requestPayment(client, "status", c.id).catch(() => ({ mode: "offline" }));
+    if (!panel.isConnected) return;
+    if (!["test", "live"].includes(mode)) {
+      panel.textContent =
+        mode === "offline"
+          ? "Предпросмотр · Магазин временно недоступен."
+          : "Предпросмотр · Продажи пока не открыты.";
+      return;
+    }
+    panel.dataset.mode = mode;
+    panel.innerHTML =
+      (mode === "test" ? "<small>Тест магазина. Деньги не списываются, доступ не выдаётся.</small>" : "") +
+      (user
+        ? btn("buy", mode === "test" ? "Тест оплаты" : "Купить за 99 ₽", "star", "primary", c.id) +
+          btn("verify", "Проверить оплату", "", "plain", c.id)
+        : btn("choose", "Войти для покупки", "star", "primary", c.id));
+  }
+  async function checkout(id, buy = false) {
+    const panel = $("payment");
+    if (!panel || panel.dataset.busy || !user || !shopAvailable()) return;
+    if (buy && page === "editor") {
+      if (
+        compose.photos.some((p) => p.file) &&
+        !confirm("При переходе на оплату фото придётся прикрепить заново. Продолжить?")
+      )
+        return;
+      saveDraft();
+      if ($("draftState").textContent.startsWith("Не удалось"))
+        return notify("Не удалось сохранить черновик.");
+    }
+    panel.dataset.busy = "1";
+    panel.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try {
+      const result = await requestPayment(client, buy ? "buy" : "check", id, panel.dataset.mode);
+      if (!panel.isConnected) return;
+      if (buy && result.url && new URL(result.url).protocol === "https:") {
+        location.assign(result.url);
+        return;
+      }
+      if (result.status === "paid") {
+        await loadOwned();
+        if (!panel.isConnected) return;
+        if (owned.has(id)) {
+          look(id);
+          notify("Покупка подтверждена. Отправляйте открытку сколько угодно раз.");
+          return;
+        }
+      }
+      notify(
+        {
+          absent: "Заказ не найден. Проверьте, с какого аккаунта вы оплатили.",
+          tested: "Тестовый платёж прошёл. Доступ откроется только после настоящей покупки.",
+          canceled: "Платёж отменён.",
+          refunded: "Оплата возвращена.",
+        }[result.status] || "Оплата пока не подтверждена. Проверьте ещё раз через минуту.",
+      );
+    } finally {
+      delete panel.dataset.busy;
+      panel.querySelectorAll("button").forEach((b) => (b.disabled = false));
+    }
+  }
+  function returnToCard(c) {
+    category = "premium";
+    show("gallery");
+    look(c.id);
+  }
+  async function restorePurchases() {
+    const c = purchase(),
+      g = generation;
+    if (paidCard(c)) {
+      history.replaceState(null, "", mailReturn());
+      returnToCard(c);
+      notify("Проверяем оплату…");
+      await checkout(c.id).catch((e) => {
+        if (g === generation) notify(e.message);
+      });
+    }
+    if (g === generation) await loadOwned();
+  }
+
   const catalog = () =>
     cards.filter(
       (c) => category === "all" || category === c.type || (category === "saved" && saved.includes(c.id)),
     );
   function gallery() {
     observer.disconnect();
+    $("collection").hidden = category !== "premium";
     selected("[data-type]", "type", category);
     $("grid").innerHTML =
       catalog()
         .map(
           (c) => `<article class="tile">
- <button class="cover" data-action="look" data-id="${c.id}"><span class="paper">${art(c)}</span><span class="caption">${c.name}${icon("next")}</span></button>
+ <button class="cover" data-action="look" data-id="${c.id}"><span class="paper"><span class="scene" data-scene="${c.id}"></span>${paidCard(c) ? `<span class="price">4K · ${locked(c) ? "99 ₽" : "Куплено"}</span>` : ""}</span><span class="caption">${c.name}${icon("next")}</span></button>
  ${btn("bookmark", saved.includes(c.id) ? "Убрать из сохранённых" : "Сохранить открытку", "bookmark", "round" + (saved.includes(c.id) ? " chosen" : ""), c.id)}</article>`,
         )
         .join("") ||
@@ -189,19 +350,37 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         "Нажмите на закладку в углу понравившейся открытки.",
         btn("all", "Все открытки"),
       );
-    all(".tile").forEach((t) => observer.observe(t));
+    watchScenes($("grid"));
   }
   function look(id) {
-    const list = catalog(),
+    const list = page === "editor" ? collection : catalog(),
       c = find(id),
       i = list.indexOf(c),
       n = list.length;
+    const arrow = (step) =>
+      n > 1
+        ? btn(
+            "look",
+            step > 0 ? "Следующая открытка" : "Предыдущая открытка",
+            step > 0 ? "next" : "prev",
+            "round",
+            list[(i + step + n) % n].id,
+          )
+        : "";
+    const note = paidCard(c)
+      ? `<div class="edition">${locked(c) ? "4K · 99 ₽ за открытку" : "4K · Куплено"}<small>Безлимитная отправка с вашего аккаунта. Получатель смотрит бесплатно.</small></div>`
+      : "";
+    const action = locked(c)
+      ? `<div id="payment" role="status" data-id="${c.id}">Проверяем доступность…</div>`
+      : btn("choose", page === "editor" ? "Выбрать" : "Написать", "pen", "primary", id);
     modal(
       c.name,
-      `<div class="message"><div class="paper">${art(c)}</div><div class="lettertext">${esc(c.message)}</div></div><div class="dialogActions">${n > 1 ? btn("look", "Предыдущая открытка", "prev", "round", list[(i + n - 1) % n].id) : ""}${btn("choose", "Написать", "pen", "primary", id)}${n > 1 ? btn("look", "Следующая открытка", "next", "round", list[(i + 1) % n].id) : ""}</div>`,
+      `<div class="message"><div class="paper">${art(c)}</div>${note}<div class="lettertext">${esc(c.message)}</div></div><div class="dialogActions">${arrow(-1)}${action}${arrow(1)}</div>`,
       "",
       true,
     );
+    if (locked(c)) paymentPanel(c);
+    else showOriginal(client, $("sheet"), c);
   }
   function empty(title, details, action = "") {
     return `<div class="empty"><h3>${title}</h3>${details}<br>${action}</div>`;
@@ -210,7 +389,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     const q = $("find").value.toLowerCase().trim();
     $("directory").textContent = demo
       ? "Два тестовых профиля. Письма остаются в этом браузере."
-      : "Пользователи LoveMail с подтверждённым адресом.";
+      : "Здесь только ваши собеседники. Чтобы написать впервые, введите полный адрес почты.";
     $("addresses").innerHTML = contacts
       .map((c) => `<option value="${esc(c.email)}">${esc(c.display_name)}</option>`)
       .join("");
@@ -221,7 +400,12 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           (c) =>
             `<div class="entry"><span class="avatar">${esc(who(c.email)[0].toUpperCase())}</span><div class="summary"><b>${esc(who(c.email))}${c.id === user?.id ? " · Вы" : ""}</b><small>${esc(c.email)}</small></div>${btn("to", "Написать", "pen", "secondary", c.email)}</div>`,
         )
-        .join("") || empty("Никого не нашли", "Попробуйте другой адрес или обновите список.");
+        .join("") ||
+      empty(
+        "Нет совпадений",
+        "Новый адрес можно проверить при написании письма.",
+        btn("to", "Написать", "pen", "primary", q.includes("@") ? q : ""),
+      );
   }
   const drafts = () => read(key("drafts"), []);
   function renderMail() {
@@ -252,6 +436,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         .toLowerCase()
         .includes(q),
     );
+    observer.disconnect();
     $("letters").innerHTML =
       filtered
         .map((l) => {
@@ -260,7 +445,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           const c = find(l.card_id);
           return `<article class="entry ${!draft && unread(l) ? "unread" : ""}">
  <button data-action="${draft ? "resume" : "read"}" data-id="${esc(l.id)}">
- <span class="thumb">${c ? art(c, true) : icon("mail")}</span>
+ ${c ? `<span class="thumb" data-scene="${c.id}"></span>` : `<span class="thumb">${icon("mail")}</span>`}
  <span class="summary"><small>${incoming ? "От" : "Кому"} · ${esc(who(address))}</small><b>${esc(l.subject || "Без темы")}</b>
  <small>${esc((l.body || "").slice(0, 150))}</small><small class="mobileStatus">${date(l.created_at)} · ${draft ? "Черновик" : status(l)}</small></span>
  <time>${date(l.created_at)}<br>${draft ? "Черновик" : status(l)}</time></button>
@@ -280,11 +465,12 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         q ? "Попробуйте другое слово." : folder === "fav" ? "Добавляйте письма с помощью звёздочки." : "",
         q ? btn("clear", "Очистить поиск") : btn("write", "Написать письмо", "pen", "primary"),
       );
+    watchScenes($("letters"));
   }
   function message(l, signature) {
     const c = find(l.card_id);
     return `<article class="message">${c ? `<div class="paper">${art(c)}</div>` : ""}<div class="lettertext">
- <h3>${esc(l.subject || "Без темы")}</h3><div>${esc(l.body || "")}</div><section class="photos">${(l.photos || []).map((p, i) => (photoURL(p) ? `<button type="button" data-action="photo" data-id="${i}"><img src="${esc(photoURL(p))}" alt="Фотография ${i + 1}"></button>` : "")).join("")}</section>
+ <h3>${esc(l.subject || "Без темы")}</h3><div>${esc(l.body || "")}</div><section class="photos">${(l.photos || []).map((p, i) => `<button type="button" data-action="photo" data-id="${i}">${photoTag(p, i)}</button>`).join("")}</section>
  <small>${esc(signature)}</small></div></article>`;
   }
   function conversation(l) {
@@ -327,6 +513,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       true,
     );
     activeLetter = id;
+    showOriginal(client, $("sheet"), find(l.card_id));
+    loadPhotos(l.photos);
     if (isNew && !paused) $("sheet").querySelector(".message").classList.add("unseal");
     if (isNew && mark) {
       const g = generation;
@@ -429,7 +617,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       if (savedDraft && confirm("Есть сохранённый черновик. Продолжить с ним?")) draft = savedDraft;
     }
     const parent = reply || edit;
-    const design = find(draft ? draft.card_id : (parent?.card_id ?? card?.id));
+    let design = find(draft ? draft.card_id : (parent?.card_id ?? card?.id));
+    if (locked(design)) design = undefined;
     const previous = page === "editor" ? compose.previous : page;
     releasePhotos();
     $("live").dataset.art = "";
@@ -494,6 +683,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       .join("");
   }
   function pick(c) {
+    if (locked(c)) return look(c.id);
     const old = compose.card;
     if (
       !compose.reply_to &&
@@ -510,9 +700,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("picked").innerHTML = compose.photos
       .map(
         (p, i) =>
-          `<button type="button" data-action="unpick" data-id="${i}"><img src="${esc(photoURL(p))}" alt="">${esc(p.name || "Фото")} ×</button>`,
+          `<button type="button" data-action="unpick" data-id="${i}">${photoTag(p, i)}${esc(p.name || "Фото")} ×</button>`,
       )
       .join("");
+    loadPhotos(compose.photos, $("picked"));
   }
   function snapshot() {
     return {
@@ -555,6 +746,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     } else {
       panel.innerHTML = message(snapshot(), who(user.email));
       panel.dataset.art = compose.card?.id || "plain";
+      loadPhotos(compose.photos, panel);
+      showOriginal(client, panel, compose.card);
     }
   }
   function preview() {
@@ -565,6 +758,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       "reader",
       true,
     );
+    loadPhotos(compose.photos);
+    showOriginal(client, $("sheet"), compose.card);
   }
   async function resolveRecipient(email) {
     let id;
@@ -609,7 +804,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     const result = [];
     for (const p of files) {
       if (!p.file) {
-        result.push(p);
+        result.push(storedPhoto(p));
         continue;
       }
       if (!p.uploaded) {
@@ -617,7 +812,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         const path = user.id + "/" + uuid() + "." + p.file.type.split("/")[1];
         const { error } = await bucket.upload(path, p.file);
         if (error) throw Error("Не удалось загрузить фото. Проверьте права Storage.");
-        p.uploaded = { path, name: p.name, url: bucket.getPublicUrl(path).data.publicUrl };
+        p.uploaded = { path, name: p.name };
       }
       result.push(p.uploaded);
     }
@@ -633,7 +828,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     return {
       ...row,
       legacy,
-      photos: photos.filter((p) => p.type !== "lovemail-v1"),
+      photos: photos
+        .filter((p) => typeof p.path === "string" && p.path.startsWith(row.user_id + "/"))
+        .map(storedPhoto),
       card_id: row.card_id ?? meta?.card_id ?? null,
       reply_to: row.reply_to ?? meta?.reply_to ?? null,
       opened_at: legacy ? read(localReceipt(row)) : row.opened_at,
@@ -648,6 +845,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       return query.select("id").single();
     };
     const result = await persist(row);
+    if (paidCard(find(row.card_id))) return result;
     if (!["PGRST204", "42703"].includes(result.error?.code) || !/card_id|reply_to/.test(result.error.message))
       return result;
     const { card_id, reply_to, ...legacy } = row;
@@ -662,6 +860,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     if (writing || !user) return;
     const draft = snapshot(),
       g = generation;
+    if (locked(find(draft.card_id))) {
+      $("error").textContent = "Для отправки купите открытку или выберите бесплатную.";
+      return;
+    }
     if (!draft.body.trim() || !draft.subject.trim()) {
       $("error").textContent = "Добавьте тему и текст письма.";
       return;
@@ -729,6 +931,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       $("search").value = "";
       show("mail");
       await refresh();
+      if (g === generation && !names.has(row.recipient_email)) directory();
       if (g === generation)
         notify(
           draft.editId
@@ -791,7 +994,21 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       }
       if (n !== refreshNo) return;
       const arrived = next.filter((l) => unread(l) && !byId(l.id));
-      letters = next.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      const changed = next.some((l) => {
+        const old = byId(l.id);
+        return (
+          !old ||
+          old.updated_at !== l.updated_at ||
+          old.opened_at !== l.opened_at ||
+          old.favorite !== l.favorite
+        );
+      });
+      const opened = byId(activeLetter);
+      if (!demo && !changed && letters.length === next.length && letters.length && $("warning").hidden)
+        return;
+      letters = demo ? next.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)) : next;
+      letterIndex = new Map(letters.map((l) => [l.id, l]));
+      if (arrived.length && announce && !demo) directory();
       renderMail();
       warn();
       if (activeLetter && !byId(activeLetter)) {
@@ -800,6 +1017,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       }
       if (announce && arrived.length && !$("modal").open)
         notify("Новое письмо · " + who(arrived[0].sender_email));
+      if (opened && activeLetter && byId(activeLetter)?.updated_at !== opened.updated_at) {
+        openLetter(activeLetter);
+        notify("Отправитель обновил письмо.");
+      }
       if (activeLetter && byId(activeLetter)?.opened_at)
         $("receipt").textContent = "Прочитано " + date(byId(activeLetter).opened_at);
     } catch (e) {
@@ -823,11 +1044,20 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       }
       contacts = data;
     }
+    names = new Map(contacts.map((c) => [c.email, c.display_name]));
     renderPeople();
     if (compose) quickContacts();
     renderMail();
   }
+  let syncTimer;
+  function scheduleSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      if (!document.hidden) refresh(true);
+    }, 180);
+  }
   function subscribe() {
+    clearTimeout(syncTimer);
     if (channel) {
       client.removeChannel(channel);
       channel = null;
@@ -835,7 +1065,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     if (demo || !user || !navigator.onLine) return;
     channel = client
       .channel("love-" + user.id + "-" + generation)
-      .on("postgres_changes", { event: "*", schema: "public", table: "letters" }, () => refresh(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "letters" }, scheduleSync)
       .subscribe();
   }
   function account() {
@@ -859,10 +1089,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       return;
     }
     generation++;
+    owned.clear();
     refreshNo++;
     user = u;
     letters = [];
     contacts = [];
+    letterIndex.clear();
+    names.clear();
     folder = "inbox";
     $("badge").hidden = true;
     $("search").value = "";
@@ -871,6 +1104,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("contacts").replaceChildren();
     $("addresses").replaceChildren();
     $("live").replaceChildren();
+    $("picked").replaceChildren();
+    $("quoted").textContent = "";
     $("compose").reset();
     $("quick").replaceChildren();
     category = "all";
@@ -902,6 +1137,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     refresh();
     directory();
     resumeAfterLogin();
+    restorePurchases();
   }
   function profile() {
     if (!user) {
@@ -1112,8 +1348,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       login(other());
     },
     async refresh() {
-      await refresh();
-      await directory();
+      await Promise.all([refresh(), directory(), loadOwned()]);
       subscribe();
     },
     clear() {
@@ -1124,7 +1359,15 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       openEditor({ card: undefined });
       pick(cards[0]);
     },
+    buy: (id) => checkout(id, true),
+    verify: (id) => checkout(id),
     choose(id) {
+      if (locked(find(id))) return returnToCard(find(id));
+      if (page === "editor") {
+        close();
+        pick(find(id));
+        return;
+      }
       openEditor({ card: find(id) });
     },
     to(email) {
@@ -1169,14 +1412,14 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       saveDraft();
     },
     photo(i) {
-      const p = (activeLetter ? byId(activeLetter) : compose)?.photos[i];
-      if (!p || !photoURL(p)) return;
+      const src = ($("modal").open ? $("sheet") : $("live")).querySelector(`img[data-photo="${i}"]`)?.src;
+      if (!src) return notify("Фото ещё не загружено.");
       if (!$("modal").open) preview();
       const section = $("sheet").querySelector(".photos");
       section.querySelector(".enlarged")?.remove();
       const img = new Image();
       img.className = "enlarged";
-      img.src = photoURL(p);
+      img.src = src;
       img.alt = "Фотография к письму";
       img.onclick = () => img.remove();
       section.append(img);
@@ -1295,7 +1538,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         return;
       }
       if (design) {
-        if (design !== compose.card?.type) pick(cards.find((c) => c.type === design));
+        if (design !== compose.card?.type)
+          pick(cards.find((c) => c.type === design && !locked(c)) || cards.find((c) => c.type === design));
         return;
       }
       if (action) await actions[action](id);
@@ -1326,6 +1570,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   $("photos").onchange = (e) => {
     $("error").textContent = "";
     for (const file of e.target.files) {
+      if (compose.photos.length >= 5) {
+        $("error").textContent = "К письму можно прикрепить до пяти фотографий.";
+        break;
+      }
       if (
         file.size > 5 * 1024 * 1024 ||
         !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type)
@@ -1350,6 +1598,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       subscribe();
       refresh(true);
       directory();
+      loadOwned();
     }
     if (compose) checkRecipient();
   });
@@ -1390,11 +1639,22 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           showGallery();
           const params = new URLSearchParams(location.search);
           if (params.get("setup") === "1") settings();
-          else if (params.get("login") === "1") auth();
+          else if (params.get("login") === "1" || paidCard(purchase())) auth();
           return;
         }
         if (!u && !user && event === "SIGNED_OUT") return;
-        login(u ? { id: u.id, email: u.email, display_name: u.user_metadata?.display_name } : null);
+        login(
+          u
+            ? {
+                id: u.id,
+                email: u.email,
+                display_name:
+                  typeof u.user_metadata?.display_name === "string"
+                    ? u.user_metadata.display_name.slice(0, 60)
+                    : "",
+              }
+            : null,
+        );
         if (event === "PASSWORD_RECOVERY") auth("password");
       }, 0),
     );
