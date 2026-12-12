@@ -9,7 +9,7 @@ alter table public.profiles enable row level security;
 
 drop policy if exists "profiles_select_authenticated" on public.profiles;
 create policy "profiles_select_authenticated" on public.profiles
-  for select to authenticated using (true);
+  for select to authenticated using (auth.uid() = id);
 
 drop policy if exists "profiles_upsert_own" on public.profiles;
 create policy "profiles_upsert_own" on public.profiles
@@ -68,11 +68,31 @@ as $$
   left join public.profiles p on p.id = u.id
   where auth.uid() is not null
     and coalesce(u.email, '') <> ''
+    and u.email_confirmed_at is not null
+  order by lower(u.email);
+$$;
+
+create or replace function public.lovemail_users()
+returns table(id uuid, email text, display_name text)
+language sql
+security definer
+set search_path = public, auth
+as $$
+  select u.id,
+         lower(u.email),
+         coalesce(nullif(p.display_name, ''), u.raw_user_meta_data ->> 'display_name', '')
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where auth.uid() is not null
+    and coalesce(u.email, '') <> ''
+    and u.email_confirmed_at is not null
   order by lower(u.email);
 $$;
 
 revoke all on function public.list_registered_users() from public, anon;
+revoke all on function public.lovemail_users() from public, anon;
 grant execute on function public.list_registered_users() to authenticated;
+grant execute on function public.lovemail_users() to authenticated;
 
 create or replace function public.check_registered_recipient(target_email text)
 returns table(user_id uuid, email text, display_name text)
@@ -83,14 +103,16 @@ as $$
 declare
   norm_email text := lower(trim(coalesce(target_email, '')));
 begin
-  if norm_email = '' then
+  if norm_email = '' or auth.uid() is null then
     return;
   end if;
 
   return query
   select p.id, lower(p.email), coalesce(p.display_name, '')
   from public.profiles p
+  join auth.users u on u.id = p.id
   where lower(p.email) = norm_email
+    and u.email_confirmed_at is not null
   limit 1;
 
   if not found then
@@ -98,12 +120,34 @@ begin
     select u.id, lower(u.email), coalesce(u.raw_user_meta_data ->> 'display_name', '')
     from auth.users u
     where lower(u.email) = norm_email
+      and u.email_confirmed_at is not null
     limit 1;
   end if;
 end;
 $$;
 
 grant execute on function public.check_registered_recipient(text) to authenticated;
+
+create or replace function public.lovemail_recipient(target_email text)
+returns table(user_id uuid, email text, display_name text)
+language sql
+security definer
+set search_path = public, auth
+as $$
+  select u.id,
+         lower(u.email),
+         coalesce(nullif(p.display_name, ''), u.raw_user_meta_data ->> 'display_name', '')
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where auth.uid() is not null
+    and u.email_confirmed_at is not null
+    and lower(u.email) = lower(trim(coalesce(target_email, '')))
+  limit 1;
+$$;
+
+revoke all on function public.check_registered_recipient(text) from public, anon;
+revoke all on function public.lovemail_recipient(text) from public, anon;
+grant execute on function public.lovemail_recipient(text) to authenticated;
 
 create table if not exists public.letters (
   id text primary key,
@@ -139,7 +183,6 @@ create policy "letters_select_participants" on public.letters
   for select to authenticated using (
     auth.uid() = user_id
     or auth.uid() = recipient_id
-    or lower(recipient_email) = lower(coalesce(auth.jwt() ->> 'email', ''))
   );
 
 drop policy if exists "letters_insert_own" on public.letters;
@@ -153,5 +196,19 @@ create policy "letters_update_own" on public.letters
 drop policy if exists "letters_delete_own" on public.letters;
 create policy "letters_delete_own" on public.letters
   for delete to authenticated using (auth.uid() = user_id);
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'letters'
+     ) then
+    alter publication supabase_realtime add table public.letters;
+  end if;
+end;
+$$;
 
 notify pgrst, 'reload schema';
