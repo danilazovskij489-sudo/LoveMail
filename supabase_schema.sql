@@ -281,5 +281,66 @@ create policy lovemail_photos_upload_own on storage.objects for insert to authen
   with check(bucket_id='lovemail-photos' and split_part(name,'/',1)=(select auth.uid())::text);
 create policy lovemail_photos_delete_own on storage.objects for delete to authenticated
   using(bucket_id='lovemail-photos' and split_part(name,'/',1)=(select auth.uid())::text);
+-- Локальные черновики. На сервере хранится только случайный ключ владельца.
+create table if not exists lovemail_private.draft_keys (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  material bytea not null check(octet_length(material)=32)
+);
+alter table lovemail_private.draft_keys enable row level security;
+revoke all on lovemail_private.draft_keys from public,anon,authenticated;
+
+create or replace function public.lm_my_draft_key(expected uuid)
+returns text language plpgsql security definer set search_path='' as $$
+declare
+  account uuid := auth.uid();
+  result text;
+begin
+  if account is null or expected is distinct from account then raise exception 'Требуется вход'; end if;
+  insert into lovemail_private.draft_keys(owner_id,material)
+    values (account,sha256(uuid_send(gen_random_uuid())||uuid_send(gen_random_uuid())))
+    on conflict(owner_id) do nothing;
+  select encode(material,'base64') into result
+    from lovemail_private.draft_keys where owner_id=account;
+  return result;
+end $$;
+revoke all on function public.lm_my_draft_key(uuid) from public,anon;
+grant execute on function public.lm_my_draft_key(uuid) to authenticated;
+
+-- Отдельное хранилище для зашифрованных фото. К файлу добавляются IV и тег AES-GCM.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('lovemail-sealed','lovemail-sealed',false,5242908,array['application/octet-stream'])
+on conflict (id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists lm_sealed_read on storage.objects;
+drop policy if exists lm_sealed_limit on storage.objects;
+drop policy if exists lm_sealed_add on storage.objects;
+drop policy if exists lm_sealed_delete on storage.objects;
+create policy lm_sealed_read on storage.objects for select to authenticated
+  using(bucket_id='lovemail-sealed' and lovemail_private.photo_access(name));
+create policy lm_sealed_limit on storage.objects as restrictive for select to authenticated
+  using(bucket_id<>'lovemail-sealed' or lovemail_private.photo_access(name));
+create policy lm_sealed_add on storage.objects for insert to authenticated
+  with check(bucket_id='lovemail-sealed' and split_part(name,'/',1)=(select auth.uid())::text);
+create policy lm_sealed_delete on storage.objects for delete to authenticated
+  using(bucket_id='lovemail-sealed' and split_part(name,'/',1)=(select auth.uid())::text);
+
+-- Нельзя переадресовать уже доставленное письмо при изменении.
+create or replace function lovemail_private.keep_participants()
+returns trigger language plpgsql set search_path='' as $$
+begin
+  if pg_trigger_depth()>1 and new.recipient_id is null then return new; end if;
+  if old.user_id is distinct from new.user_id or
+    (old.recipient_id is not null and old.recipient_id is distinct from new.recipient_id) then
+    raise exception 'Создайте новое письмо для другого получателя.';
+  end if;
+  if old.subject='Письмо с паролем' and old.body like 'LM1.%' then
+    raise exception 'Письмо с паролем нельзя изменить. Создайте новое.';
+  end if;
+  return new;
+end $$;
+revoke all on function lovemail_private.keep_participants() from public,anon,authenticated;
+drop trigger if exists lm_keep_participants on public.letters;
+create trigger lm_keep_participants before update of user_id,sender_email,recipient_id,recipient_email,from_name,to_name,subject,body,photos,card_id,reply_to
+on public.letters for each row execute function lovemail_private.keep_participants();
 notify pgrst,'reload schema';
 commit;

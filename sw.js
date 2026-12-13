@@ -1,4 +1,4 @@
-const CACHE = "lovemail-postcards-v4";
+const CACHE = "lovemail-postcards-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "./supabase-config.js",
   "./cards.js",
   "./app.js",
+  "./privacy.js",
   "./premium.js",
   "./premium/gold-cats.webp",
   "./premium/gold-polar.webp",

@@ -15,11 +15,11 @@ let owned=[], rows=[{id:'one',sender_email:'a@test.dev',recipient_email:'b@test.
 return {auth:{onAuthStateChange(f){f('INITIAL_SESSION',{user:{email:'b@test.dev',id:'b'}})}},
 channel(){return {on(){return this},subscribe(){return this}}},
 storage:{from(){return {createSignedUrl:async()=>({data:{signedUrl:'/premium/gold-rose.webp'}}),
-createSignedUrls:async paths=>({data:paths.map(()=>({signedUrl:'/premium/gold-polar.webp'}))})}}},
+download:async()=>({data:await (await fetch('/premium/gold-polar.webp')).blob()})}}},
 functions:{async invoke(name,{body}){if(body.action==='status')return {data:{mode:'live'}};
 if(body.action==='buy')owned.push(body.card);
 return {data:{status:owned.includes(body.card)?'paid':'pending'}}}},
-rpc:async name=>({data:name==='lm_my_cards'?owned:name==='lovemail_open'?'2026-01-03T00:00:00Z':[{id:'a',user_id:'a',email:'a@test.dev'}]}),
+rpc:async name=>({data:name==='lm_my_draft_key'?btoa('M'.repeat(32)):name==='lm_my_cards'?owned:name==='lovemail_open'?'2026-01-03T00:00:00Z':[{id:'a',user_id:'a',email:'a@test.dev'}]}),
 from(table){if(table==="lm_card_art")return {select(){return this},eq(k,id){this.id=id;return this},maybeSingle(){return {data:this.id==='gold-cats'?{svg_gzip:'SAMPLE_DATA'}:null}}};return {select(){return this},order(){return this},range(){return {data:rows}},
 insert(row){this.row=row;return this},single(){
 rows.unshift({...this.row,created_at:'2026-01-03T00:00:00Z'});return {data:{id:this.row.id}}}}}}}}"""

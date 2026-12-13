@@ -41,7 +41,7 @@
     </header>
     <main class="wrap">
       <div class="alert" id="offline" hidden>
-        Сеть недоступна. Текст письма сохранится на этом устройстве.
+        Сеть недоступна. Проверьте статус сохранения черновика перед закрытием вкладки.
       </div>
       <div class="alert" id="warning" hidden></div>
       <section id="gallery">
@@ -82,6 +82,12 @@
           <h1>Моя почта</h1>
           <button class="plain" data-action="refresh" data-icon="refresh">Обновить</button>
         </div>
+        <div class="privacyBar">
+          <button type="button" class="plain" id="snippets" data-action="snippets" aria-pressed="false">
+            Показать текст
+          </button>
+          <small>Предпросмотр скроется при смене вкладки</small>
+        </div>
         <div id="demoHint" class="demo" hidden></div>
         <div class="tools">
           <div id="folders" class="filters">
@@ -90,7 +96,13 @@
             ><button data-folder="fav" data-icon="star">Избранное</button
             ><button data-folder="drafts">Черновики</button>
           </div>
-          <input type="search" aria-label="Поиск по письмам" id="search" placeholder="Поиск по письмам" />
+          <input
+            type="search"
+            aria-label="Поиск по письмам"
+            id="search"
+            autocomplete="off"
+            placeholder="Поиск по письмам"
+          />
         </div>
         <div id="letters" class="list"></div>
       </section>
@@ -116,7 +128,7 @@
           <button class="plain" data-action="back" data-icon="close">Закрыть</button>
         </div>
         <div class="columns">
-          <form id="compose" class="panel">
+          <form id="compose" class="panel" autocomplete="off">
             <p id="demoSend" class="demo" hidden></p>
             <div id="quoted" hidden></div>
             <label for="to">Кому</label>
@@ -132,13 +144,25 @@
             <datalist id="addresses"></datalist>
             <div id="hint" role="status"></div>
             <div id="quick"></div>
-            <label for="subject">Тема</label><input id="subject" required maxlength="140" />
+            <div id="sealOption">
+              <label for="sealed"
+                ><span data-icon="lock">Письмо с паролем</span
+                ><input type="checkbox" id="sealed" role="switch"
+              /></label>
+              <small id="sealDetails" hidden
+                >Тема, текст и фотографии будут зашифрованы. Пароль зададите при отправке. Передайте его
+                отдельно.</small
+              >
+            </div>
+            <label for="subject">Тема</label
+            ><input id="subject" required maxlength="140" spellcheck="false" />
             <div class="row">
               <label for="body">Ваше послание</label
               ><button type="button" class="link" data-action="sample" id="sample">Вставить пожелание</button>
             </div>
             <textarea
               id="body"
+              spellcheck="false"
               required
               maxlength="30000"
               placeholder="Что вы хотите сказать?"

@@ -97,5 +97,38 @@ assert.deepEqual(await own(), []);
 await login(2);
 assert.deepEqual(await see(), [id(1) + "/photo.jpg"]);
 assert.deepEqual(await images(), []);
+// privacy tests
+// The recipient's read receipt and sender's favorite remain independent of content changes.
+const draftKey = async () =>
+  (await db.query("select lm_my_draft_key(auth.uid()) as material")).rows[0].material;
+await login(1);
+const mine = await draftKey();
+assert.equal(mine, await draftKey());
+assert.equal(Buffer.from(mine, "base64").length, 32);
+await login(2);
+assert.notEqual(mine, await draftKey());
+await login(1);
+const path = id(1) + "/sealed.bin";
+await db.query("insert into storage.objects values ('lovemail-sealed',$1)", [path]);
+const secretId = (
+  await db.query(
+    "insert into letters(id,user_id,recipient_id,recipient_email,subject,body,photos) values (gen_random_uuid()::text,$1,$2,'b@test.org','Письмо с паролем','LM1.mock',$3) returning id",
+    [id(1), id(2), JSON.stringify([{ path }])],
+  )
+).rows[0].id;
+await db.query("update letters set favorite=true where id=$1", [secretId]);
+await assert.rejects(db.query("update letters set body='edit' where id=$1", [secretId]));
+await assert.rejects(
+  db.query("update letters set recipient_id=$1,recipient_email='a@test.org' where id=$2", [id(1), msg.id]),
+);
+await login(2);
+assert.ok((await see()).includes(path));
+assert.ok((await db.query("select lovemail_open($1) as stamp", [secretId])).rows[0].stamp);
+await login(3);
+assert.deepEqual(await see(), []);
+await login(1);
+await db.query("delete from letters where id=$1", [secretId]);
+await login(2);
+assert.ok(!(await see()).includes(path));
 await db.close();
 console.log("SQL OK");

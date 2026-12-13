@@ -1717,3 +1717,125 @@ body:has(dialog[open]) main .foil i {
   background: var(--pink);
   border-radius: inherit;
 }
+
+/* Private previews and optional password protection */
+.privacyBar,
+#sealOption label,
+#sealOption label span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.privacyBar {
+  flex-wrap: wrap;
+  margin: -4px 0 15px;
+}
+.privacyBar .plain {
+  color: var(--rose);
+  font-weight: 750;
+  min-height: 36px;
+}
+.privacyBar small {
+  color: var(--muted);
+}
+#sealOption,
+.secretNote {
+  margin: 16px 0 2px;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: #fbf6f7;
+  border: 1px solid var(--line);
+}
+#sealOption.chosen,
+.secretNote {
+  background: #fff0f3;
+  border-color: #ffcbd8;
+}
+#sealOption label {
+  justify-content: space-between;
+  margin: 0;
+  cursor: pointer;
+}
+#sealOption small {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.55;
+  color: #6b4353;
+}
+#sealOption .ico {
+  color: var(--rose);
+}
+#sealed {
+  appearance: none;
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  border: none;
+  background: #8a808b;
+  cursor: pointer;
+  border-radius: 24px;
+  flex: none;
+}
+#sealed:before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+#sealed:checked {
+  background: var(--rose);
+}
+#sealed:checked:before {
+  transform: translateX(18px);
+}
+#sealed:focus-visible {
+  outline: 3px solid #63314b;
+  outline-offset: 3px;
+}
+#protect .row,
+#unlock .row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#protect .link,
+#unlock .link {
+  min-height: 34px;
+}
+#protect p,
+#unlock p {
+  line-height: 1.55;
+  margin: 0;
+}
+#protect input,
+#unlock input {
+  font-size: 16px;
+}
+#to:read-only {
+  background: #faf7f9;
+  color: #625463;
+}
+#draftState {
+  max-width: 70%;
+  font-size: 12px;
+}
+#draftState:empty {
+  max-width: none;
+}
+body.away > *,
+body.away dialog[open] {
+  visibility: hidden !important;
+}
+@media (max-width: 640px) {
+  .privacyBar {
+    margin: 0 0 12px;
+    gap: 2px 12px;
+  }
+  .privacyBar small {
+    font-size: 12px;
+  }
+  .privacyBar button {
+    font-size: 13px;
+  }
+}
