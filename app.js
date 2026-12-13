@@ -74,7 +74,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     channel = null,
     page = "gallery",
     category = "all",
-    folder = "inbox",
+    folder = "all",
     contacts = [],
     letters = [],
     saved = [],
@@ -466,7 +466,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         `Демо · ${user.display_name}. Письма только в этом браузере. ${btn("switch", "Перейти в профиль «" + other().display_name + "»", "", "link")}`;
     const q = $("search").value.trim().toLowerCase();
     const draft = folder === "drafts";
-    const rows = draft ? drafts() : letters.filter({ inbox: received, sent: mine, unread, fav }[folder]);
+    const rows = draft
+      ? drafts()
+      : letters.filter({ all: (l) => mine(l) || received(l), inbox: received, sent: mine, unread, fav }[folder]);
     const filtered = !q
       ? rows
       : rows.filter((l) =>
@@ -503,7 +505,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           ? "Писем не найдено"
           : {
               unread: "Всё прочитано",
-              inbox: "Новых писем пока нет",
+              all: "Писем пока нет",
+              inbox: "Входящих писем пока нет",
               sent: "Отправленных писем пока нет",
               drafts: "Нет черновиков",
               fav: "Нет избранных писем",
@@ -1330,7 +1333,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     contacts = [];
     letterIndex.clear();
     names.clear();
-    folder = "inbox";
+    folder = "all";
     $("badge").hidden = true;
     $("search").value = "";
     $("find").value = "";
@@ -1757,6 +1760,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         return;
       }
       if (dest) {
+        if (dest === "mail") {
+          folder = "all";
+          $("search").value = "";
+        }
         show(dest);
         if (dest === "mail") refresh(false, true);
         if (dest === "people") directory();

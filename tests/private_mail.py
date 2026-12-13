@@ -105,7 +105,7 @@ with sync_playwright() as pw:
     assert page.evaluate('Array.from(media.values())[0].type')=="application/octet-stream"
     assert page.evaluate('Object.keys(localStorage).every(k=>!k.endsWith(":draft1"))')
     page.evaluate("changeAccount(1)")
-    page.wait_for_selector('[data-folder=inbox].active')
+    page.wait_for_selector('[data-folder=all].active')
     page.wait_for_selector(".entry.unread")
     page.screenshot(animations="disabled",path="/tmp/mail-inbox.png")
     assert message not in page.inner_text("#letters")
@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("[data-folder=sent].active")
     assert page.evaluate("sent[0].reply_to===sent[1].id")
     page.evaluate("changeAccount(0)")
-    page.wait_for_selector('[data-folder=inbox].active')
+    page.wait_for_selector('[data-folder=all].active')
     page.click('[data-action=read]')
     page.fill("#phrase",phrase)
     page.click("#unlock [type=submit]")
@@ -171,7 +171,7 @@ with sync_playwright() as pw:
     page.click("[data-folder=drafts]")
     page.wait_for_selector('#letters:has-text("Нет черновиков")')
     page.evaluate("changeAccount(1)")
-    page.wait_for_selector("[data-folder=inbox].active")
+    page.wait_for_selector("[data-folder=all].active")
     page.click("[data-folder=drafts]")
     page.click("[data-action=resume]")
     assert page.input_value("#body")=="После восстановления связи"

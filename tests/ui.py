@@ -75,6 +75,17 @@ def run(browser, demo):
         p.click('#sheet [data-action=close]')
         p.click('[data-folder=inbox]')
     if demo:
+        p.wait_for_selector('[data-folder=all].active')
+        p.wait_for_selector('#letters > .entry:nth-child(3)')
+        assert p.locator('#letters > .entry').count()==3
+        assert 'Письма' in p.inner_text('nav [data-page=mail]')
+        p.click('[data-folder=inbox]')
+        assert p.locator('#letters > .entry').count()==2
+        p.click('[data-folder=sent]')
+        assert p.locator('#letters > .entry').count()==1
+        p.fill('#search','нет совпадений')
+        p.click('nav [data-page=mail]')
+        assert p.locator('#letters > .entry').count()==3 and not p.input_value('#search')
         p.wait_for_selector('.readEntry .thumb svg.art')
         p.screenshot(animations="disabled",path='/tmp/letters-demo.png')
     else:
