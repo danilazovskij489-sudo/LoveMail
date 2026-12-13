@@ -12,6 +12,7 @@ SAMPLE = base64.b64encode(gzip.compress(b'<svg xmlns="http://www.w3.org/2000/svg
 
 MOCK = """window.supabase={createClient(){
 let owned=[], rows=[{id:'one',sender_email:'a@test.dev',recipient_email:'b@test.dev',user_id:'a',recipient_id:'b',subject:'Письмо',body:'Ваш текст',photos:[{path:'a/photo.jpg'}],card_id:'gold-polar',created_at:'2026-01-02T00:00:00Z'}]
+rows.push({...rows[0],id:'two',card_id:null,created_at:'2025-12-01T00:00:00Z'})
 return {auth:{onAuthStateChange(f){f('INITIAL_SESSION',{user:{email:'b@test.dev',id:'b'}})}},
 channel(){return {on(){return this},subscribe(){return this}}},
 storage:{from(){return {createSignedUrl:async()=>({data:{signedUrl:'/premium/gold-rose.webp'}}),
@@ -73,12 +74,18 @@ def run(browser, demo):
         p.wait_for_selector('#sheet .fullSize[href]')
         p.click('#sheet [data-action=close]')
         p.click('[data-folder=inbox]')
+        p.wait_for_selector('.thumb .art')
+        p.click('.thumb img[data-photo][src]')
+        p.wait_for_selector('#viewer[open]')
+        p.keyboard.press('Escape')
     p.locator('[data-action=read]').first.click()
     p.wait_for_selector('#receipt:has-text("Прочитано")')
     if not demo:
         p.wait_for_selector('#sheet .fullSize[href]')
         p.click('#sheet .photos img[src]')
-        p.wait_for_selector('.enlarged')
+        p.wait_for_selector('#viewer[open] .enlarged')
+        assert p.eval_on_selector('.enlarged','el => el.clientHeight === innerHeight && el.clientWidth === innerWidth')
+        p.click('#viewer .round')
     p.click('[data-action=reply]')
     if not demo:
         assert p.locator('[data-design=plain]').get_attribute('aria-pressed')=='true'

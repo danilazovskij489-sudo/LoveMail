@@ -172,7 +172,17 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("warning").hidden = !t;
     $("warning").textContent = t;
   }
+  const viewer = $("viewer");
+  const enlarged = viewer.querySelector("img");
+  viewer.onclick = () => viewer.close();
+  viewer.onclose = () => enlarged.removeAttribute("src");
+  function showPhoto(img) {
+    if (!img?.naturalWidth) return notify("Фото ещё не загружено.");
+    enlarged.src = img.src;
+    viewer.showModal();
+  }
   function close() {
+    if (viewer.open) viewer.close();
     if (!user) afterLogin = null;
     if ($("modal").open) $("modal").close();
     $("sheet").replaceChildren();
@@ -230,12 +240,20 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.scrollTo(0, 0);
   }
   // Build complex SVG scenes only as they approach the viewport.
+  const previews = new WeakMap();
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         const el = entry.target;
         el.classList.toggle("still", !entry.isIntersecting);
-        if (!entry.isIntersecting || !el.isConnected || !el.dataset.scene) continue;
+        if (!entry.isIntersecting || !el.isConnected) continue;
+        if (previews.has(el)) {
+          observer.unobserve(el);
+          loadPhotos([previews.get(el)], el);
+          previews.delete(el);
+          continue;
+        }
+        if (!el.dataset.scene) continue;
         const card = find(el.dataset.scene);
         if (card) el.innerHTML = art(card, el.classList.contains("thumb"));
         delete el.dataset.scene;
@@ -449,7 +467,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   function brief(l, draft, incoming, address) {
     const protectedMessage = isSealed(l) || l.sealed;
     const visible = showSnippets && !protectedMessage;
-    const c = visible && find(l.card_id);
+    const c = !protectedMessage && find(l.card_id);
+    const photo = !protectedMessage && !c && l.photos?.[0]?.path;
     const person = who(address);
     const display = showSnippets ? person : person.replace(/^(.).*@.*$/, "$1•••");
     const title = visible
@@ -461,7 +480,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           : unread(l)
             ? "Новое письмо"
             : "Письмо";
-    return `${c ? `<span class="thumb" data-scene="${c.id}"></span>` : `<span class="thumb">${icon(protectedMessage ? "lock" : "mail")}</span>`}
+    return `${c ? `<span class="thumb" data-scene="${c.id}"></span>` : `<span class="thumb">${photo ? photoTag(l.photos[0], 0) : ""}${icon(protectedMessage ? "lock" : "mail")}</span>`}
     <span class="summary"><small>${incoming ? "От" : "Кому"} · ${esc(display)}</small><b>${esc(title)}</b>
     ${visible ? `<small>${esc((l.body || "").slice(0, 150))}</small>` : ""}<small class="mobileStatus">${date(l.created_at)} · ${draft ? "Черновик" : status(l)}</small></span>`;
   }
@@ -521,6 +540,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         q ? "Попробуйте другое слово." : folder === "fav" ? "Добавляйте письма с помощью звёздочки." : "",
         q ? btn("clear", "Очистить поиск") : btn("write", "Написать письмо", "pen", "primary"),
       );
+    $("letters").querySelectorAll(".entry").forEach((row, i) => {
+      const img = row.querySelector(".thumb img[data-photo]");
+      if (!img) return;
+      img.onerror = () => img.remove();
+      previews.set(img.parentElement, filtered[i].photos[0]);
+      observer.observe(img.parentElement);
+    });
     watchScenes($("letters"));
   }
   function message(l, signature) {
@@ -1665,18 +1691,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       saveDraft();
     },
     photo(i) {
-      const src = ($("modal").open ? $("sheet") : $("live")).querySelector(`img[data-photo="${i}"]`)?.src;
-      if (!src) return notify("Фото ещё не загружено.");
-      if (!$("modal").open) preview();
-      const section = $("sheet").querySelector(".photos");
-      section.querySelector(".enlarged")?.remove();
-      const img = new Image();
-      img.className = "enlarged";
-      img.src = src;
-      img.alt = "Фотография к письму";
-      img.onclick = () => img.remove();
-      section.append(img);
-      img.onload = () => img.scrollIntoView({ block: "center" });
+      showPhoto(($("modal").open ? $("sheet") : $("live")).querySelector(`img[data-photo="${i}"]`));
     },
     back() {
       const previous = compose.previous;
@@ -1750,6 +1765,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     },
   };
   document.addEventListener("click", async (e) => {
+    if (e.target.matches(".thumb img[data-photo][src]")) return showPhoto(e.target);
     const b = e.target.closest("button");
     if (!b) return;
     const { page: dest, action, id, type, folder: f, design } = b.dataset;
