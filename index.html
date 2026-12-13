@@ -86,7 +86,7 @@
           <button type="button" class="plain" id="snippets" data-action="snippets" aria-pressed="false">
             Показать текст
           </button>
-          <small>Предпросмотр скроется при смене вкладки</small>
+          <small>Текст скроется при смене вкладки</small>
         </div>
         <div id="demoHint" class="demo" hidden></div>
         <div class="tools">
@@ -204,6 +204,40 @@
       <button id="footerAction" class="link" data-action="profile">Войти в LoveMail</button>
     </footer>
     <dialog id="modal" aria-labelledby="modalHeading"><div id="sheet"></div></dialog>
+    <dialog id="photoViewer" aria-label="Просмотр фотографий">
+      <div id="photoStage">
+        <div id="photoCanvas"><img id="photoImage" draggable="false" alt="" hidden /></div>
+        <div class="photoTools">
+          <span id="photoCount" aria-live="polite"></span>
+          <button
+            type="button"
+            id="photoZoom"
+            aria-label="Увеличить"
+            data-icon="zoom"
+            aria-pressed="false"
+          ></button>
+          <button
+            type="button"
+            id="photoExpand"
+            aria-label="На весь экран"
+            data-icon="expand"
+            hidden
+          ></button>
+          <button
+            type="button"
+            id="photoClose"
+            aria-label="Закрыть фото"
+            data-icon="close"
+            autofocus
+          ></button>
+        </div>
+        <button type="button" id="photoPrev" aria-label="Предыдущее фото" data-icon="prev"></button>
+        <button type="button" id="photoNext" aria-label="Следующее фото" data-icon="next"></button>
+        <div id="photoFeedback" role="status">
+          <span></span><button type="button" id="photoRetry" hidden>Повторить</button>
+        </div>
+      </div>
+    </dialog>
     <div id="toast" role="status" hidden></div>
     <noscript>Для просмотра открыток включите JavaScript в браузере.</noscript>
   </body>

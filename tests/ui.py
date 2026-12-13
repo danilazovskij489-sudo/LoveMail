@@ -11,11 +11,12 @@ import base64
 SAMPLE = base64.b64encode(gzip.compress(b'<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="4224"><rect width="100%" height="100%" fill="pink"/></svg>')).decode()
 
 MOCK = """window.supabase={createClient(){
-let owned=[], rows=[{id:'one',sender_email:'a@test.dev',recipient_email:'b@test.dev',user_id:'a',recipient_id:'b',subject:'Письмо',body:'Ваш текст',photos:[{path:'a/photo.jpg'}],card_id:'gold-polar',created_at:'2026-01-02T00:00:00Z'}]
+let owned=[], rows=[{id:'one',sender_email:'a@test.dev',recipient_email:'b@test.dev',user_id:'a',recipient_id:'b',subject:'Письмо',body:'Ваш текст',photos:[{path:'a/photo.jpg'},{path:'a/photo-2.jpg'}],card_id:'gold-polar',created_at:'2026-01-02T00:00:00Z'}]
+window.testRows=rows;
 return {auth:{onAuthStateChange(f){f('INITIAL_SESSION',{user:{email:'b@test.dev',id:'b'}})}},
-channel(){return {on(){return this},subscribe(){return this}}},
+removeChannel(){},channel(){return {on(){return this},subscribe(){return this}}},
 storage:{from(){return {createSignedUrl:async()=>({data:{signedUrl:'/premium/gold-rose.webp'}}),
-download:async()=>({data:await (await fetch('/premium/gold-polar.webp')).blob()})}}},
+download:async path=>({data:await (await fetch(path.endsWith('2.jpg')?'/premium/gold-rose.webp':'/premium/gold-cats.webp')).blob()})}}},
 functions:{async invoke(name,{body}){if(body.action==='status')return {data:{mode:'live'}};
 if(body.action==='buy')owned.push(body.card);
 return {data:{status:owned.includes(body.card)?'paid':'pending'}}}},
@@ -73,12 +74,77 @@ def run(browser, demo):
         p.wait_for_selector('#sheet .fullSize[href]')
         p.click('#sheet [data-action=close]')
         p.click('[data-folder=inbox]')
+    if demo:
+        p.wait_for_selector('.readEntry .thumb svg.art')
+        p.screenshot(animations="disabled",path='/tmp/letters-demo.png')
+    else:
+        p.wait_for_selector('.photoThumb.ready .thumb .foil img')
+        p.wait_for_function('document.querySelector(".photoThumb > img").naturalWidth === 160')
+        assert 'Ваш текст' not in p.inner_text("#letters")
+        p.screenshot(animations="disabled",path='/tmp/letters-thumb.png')
+        p.click('.photoThumb')
+        p.wait_for_selector("#photoImage:visible")
+        assert p.inner_text("#photoCount") == "1 / 2"
+        assert p.locator('#photoViewer').bounding_box()==dict(x=0,y=0,width=390,height=844)
+        assert not p.locator('#modal').is_visible()
+        assert p.locator('#photoImage').evaluate('el=>el.naturalWidth===560 && getComputedStyle(el).objectFit==="contain"')
+        p.screenshot(animations="disabled",path='/tmp/letters-full.png')
+        p.mouse.move(330,410)
+        p.mouse.down()
+        p.mouse.move(70,404,steps=6)
+        p.mouse.up()
+        p.wait_for_selector('#photoCount:has-text("2 / 2")')
+        p.wait_for_selector('#photoImage:visible')
+        p.click("#photoZoom")
+        assert p.locator('#photoImage').bounding_box()['width']==780
+        p.click("#photoZoom")
+        p.keyboard.press("ArrowLeft")
+        p.wait_for_selector('#photoCount:has-text("1 / 2")')
+        p.click("#photoClose")
+        assert not p.locator('#photoViewer').is_visible()
+        assert not p.locator('#photoImage').get_attribute('src')
+        assert not p.locator('#modal').is_visible()
+        p.set_viewport_size({'width':1440,'height':900})
+        p.click(".photoThumb")
+        p.wait_for_selector('#photoImage:visible')
+        assert p.locator('#photoViewer').bounding_box()==dict(x=0,y=0,width=1440,height=900)
+        if p.locator('#photoExpand').is_visible():
+            p.click('#photoExpand')
+            p.wait_for_function('document.fullscreenElement?.id==="photoStage"')
+            p.click('#photoExpand')
+            p.wait_for_function('!document.fullscreenElement')
+        p.screenshot(animations="disabled",path='/tmp/letters-wide.png')
+        p.keyboard.press('Escape')
+        p.wait_for_selector('#photoViewer',state='hidden')
+        p.set_viewport_size({'width':320,'height':760})
+        p.evaluate("""testRows.push({...testRows.at(-1),id:'photos',card_id:null,photos:[{path:'a/photo-2.jpg'}]},
+          {...testRows.at(-1),id:'ordinary',card_id:null,photos:[]},
+          {...testRows.at(-1),id:'card',card_id:'tree',photos:[]})""")
+        p.click('[data-action=refresh]')
+        p.locator(".photoThumb.ready").nth(1).wait_for()
+        p.wait_for_selector('[data-id=card] .thumb svg.art')
+        assert p.locator('[data-id=ordinary] .thumb .ico').count()==1
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert 'removeChannel' not in p.inner_text('#toast')
+        p.locator('[data-id=card] .thumb svg.art').scroll_into_view_if_needed()
+        p.screenshot(animations="disabled",path='/tmp/letters-small.png')
+        p.locator('.photoThumb').nth(1).click()
+        p.wait_for_selector('#photoImage:visible')
+        assert p.inner_text("#photoCount") == "1 / 1"
+        p.click('#photoClose')
+        p.set_viewport_size({'width':390,'height':844})
     p.locator('[data-action=read]').first.click()
     p.wait_for_selector('#receipt:has-text("Прочитано")')
     if not demo:
         p.wait_for_selector('#sheet .fullSize[href]')
-        p.click('#sheet .photos img[src]')
-        p.wait_for_selector('.enlarged')
+        p.locator('#sheet .photos img[src]').first.click()
+        p.wait_for_selector('#photoImage:visible')
+        p.click('#photoNext')
+        p.wait_for_selector('#photoCount:has-text("2 / 2")')
+        p.wait_for_selector('#photoImage:visible')
+        p.keyboard.press("Escape")
+        p.wait_for_selector('#photoViewer',state='hidden')
+        assert p.locator('#modal').is_visible()
     p.click('[data-action=reply]')
     if not demo:
         assert p.locator('[data-design=plain]').get_attribute('aria-pressed')=='true'

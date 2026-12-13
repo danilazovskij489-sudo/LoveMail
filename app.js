@@ -1,3 +1,4 @@
+import { createPhotos } from "./photos.js";
 import { sealedBucket, isSealed, generatePhrase, sealLetter, unsealLetter, localDrafts } from "./privacy.js";
 import { collection, paidCard, foil, showOriginal, requestPayment } from "./premium.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, STORAGE_BUCKET } from "./supabase-config.js";
@@ -18,6 +19,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   const glyphs = {
     mail: "M2 5h20v14H2zM2 6l10 8L22 6",
     people: "M15 20v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 3q5 1 4 6",
+    zoom: "M10 3a7 7 0 1 1 0 14 7 7 0 1 1 0-14M15 15l6 6M7 10h6M10 7v6",
+    expand: "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5",
     gallery: "M5 6h16v15H5zM2 17V3h16M8 16l3-3 3 3 3-4 4 4M10 10h.2",
     pen: "M14 6l4 4m-15 11 5-1L21 7q1-1 0-2l-2-2q-1-1-2 0L4 16z",
     heart: "M12 21C-10 7 6-2 12 7c7-9 22 0 0 14Z",
@@ -113,45 +116,16 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     const src = p.file instanceof File && p.url.startsWith("blob:") ? `src="${esc(p.url)}"` : "";
     return `<img data-photo="${i}" ${src} alt="Фото ${i + 1}">`;
   }
-  const photoBlobs = new Map();
-  function releaseDetached() {
-    for (const [el, url] of photoBlobs) {
-      if (el.isConnected) continue;
-      URL.revokeObjectURL(url);
-      photoBlobs.delete(el);
-    }
-  }
-  const photoObserver = new MutationObserver(() => {
-    releaseDetached();
-    if (!photoBlobs.size) photoObserver.disconnect();
+  const media = createPhotos(async (p) => {
+    const bucket = p.unlock ? sealedBucket : cfg.bucket;
+    if (!client || !bucket || !/^[\w-]+\/[\w.-]+$/.test(p.path)) throw Error();
+    const { data, error } = await client.storage.from(bucket).download(p.path, {}, { cache: "no-store" });
+    if (error || !data || data.size > 5242908) throw Error();
+    const blob = p.unlock ? await p.unlock(data) : data;
+    if (!/^image\/(png|webp|gif|jpeg)$/.test(blob.type)) throw Error();
+    return blob;
   });
-
-  // Download with the active user's session. No sharable Storage URLs in the document.
-  async function loadPhotos(photos = [], container = $("sheet")) {
-    if (!client || !photos.length) return;
-    const g = generation;
-    const targets = container.querySelectorAll("img[data-photo]:not([src])");
-    for (const img of targets) {
-      if (g !== generation || !img.isConnected) return;
-      const p = photos[img.dataset.photo];
-      if (!p?.path || !/^[\w-]+\/[\w.-]+$/.test(p.path)) continue;
-      try {
-        const bucket = p.unlock ? sealedBucket : cfg.bucket;
-        if (!bucket) throw Error();
-        const { data, error } = await client.storage.from(bucket).download(p.path, {}, { cache: "no-store" });
-        if (error || !data || data.size > 5242908) throw Error();
-        const blob = p.unlock ? await p.unlock(data) : data;
-        if (!/^image\/(png|webp|gif|jpeg)$/.test(blob.type)) throw Error();
-        if (g !== generation || !img.isConnected) continue;
-        const url = URL.createObjectURL(blob);
-        if (!photoBlobs.size) photoObserver.observe(document.body, { childList: true, subtree: true });
-        photoBlobs.set(img, url);
-        img.src = url;
-      } catch {
-        img.alt = "Фото недоступно";
-      }
-    }
-  }
+  const loadPhotos = (photos, container = $("sheet")) => media.load(photos, container);
 
   const authMsg = (e) =>
     ({
@@ -173,12 +147,14 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     $("warning").textContent = t;
   }
   function close() {
+    media.close();
     if (!user) afterLogin = null;
     if ($("modal").open) $("modal").close();
     $("sheet").replaceChildren();
     activeLetter = null;
   }
   function modal(title, content, mode = "", animate = false) {
+    media.close();
     activeLetter = null;
     $("toast").hidden = true;
     $("toast").textContent = "";
@@ -220,6 +196,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     all("main>section").forEach((s) => (s.hidden = s.id !== page));
     selected("nav button", "page", page);
     observer.disconnect();
+    media.disconnect();
     if (page === "gallery") gallery();
     else if ($("grid").childElementCount) {
       $("grid").replaceChildren();
@@ -449,7 +426,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   function brief(l, draft, incoming, address) {
     const protectedMessage = isSealed(l) || l.sealed;
     const visible = showSnippets && !protectedMessage;
-    const c = visible && find(l.card_id);
+
     const person = who(address);
     const display = showSnippets ? person : person.replace(/^(.).*@.*$/, "$1•••");
     const title = visible
@@ -461,9 +438,20 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
           : unread(l)
             ? "Новое письмо"
             : "Письмо";
-    return `${c ? `<span class="thumb" data-scene="${c.id}"></span>` : `<span class="thumb">${icon(protectedMessage ? "lock" : "mail")}</span>`}
-    <span class="summary"><small>${incoming ? "От" : "Кому"} · ${esc(display)}</small><b>${esc(title)}</b>
+    return `<span class="summary"><small>${incoming ? "От" : "Кому"} · ${esc(display)}</small><b>${esc(title)}</b>
     ${visible ? `<small>${esc((l.body || "").slice(0, 150))}</small>` : ""}<small class="mobileStatus">${date(l.created_at)} · ${draft ? "Черновик" : status(l)}</small></span>`;
+  }
+  function mailThumbnail(l, index) {
+    if (isSealed(l) || l.sealed) return { inline: `<span class="thumb">${icon("lock")}</span>` };
+    const card = find(l.card_id);
+    const picture = card ? `<span class="thumb" data-scene="${card.id}"></span>` : "";
+    if (!l.photos?.[0]?.path) return { inline: picture || `<span class="thumb">${icon("mail")}</span>` };
+    return {
+      photo: `<button type="button" class="thumb photoThumb" data-cover="${index}"
+      aria-label="Открыть фото на весь экран" title="Открыть фото на весь экран">
+      ${picture || icon("gallery")}<img alt="" hidden />
+    </button>`,
+    };
   }
   function renderMail() {
     if (!user) return;
@@ -498,12 +486,14 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     observer.disconnect();
     $("letters").innerHTML =
       filtered
-        .map((l) => {
+        .map((l, index) => {
+          const { inline = "", photo = "" } = mailThumbnail(l, index);
           const incoming = !draft && received(l) && (!mine(l) || folder !== "sent");
           const address = incoming ? l.sender_email || l.from_name : l.recipient_email || l.to_name;
           return `<article class="entry ${!draft && unread(l) ? "unread" : ""}">
- <button data-action="${draft ? "resume" : "read"}" data-id="${esc(l.id)}">
- ${brief(l, draft, incoming, address)}
+ ${photo}
+ <button class="readEntry" data-action="${draft ? "resume" : "read"}" data-id="${esc(l.id)}">
+ ${inline}${brief(l, draft, incoming, address)}
  <time>${date(l.created_at)}<br>${draft ? "Черновик" : status(l)}</time></button>
  ${draft ? btn("discard", "Удалить черновик", "trash", "round", l.id) : btn("fav", fav(l) ? "Убрать из избранного" : "В избранное", "star", "round" + (fav(l) ? " chosen" : ""), l.id)}</article>`;
         })
@@ -522,6 +512,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         q ? btn("clear", "Очистить поиск") : btn("write", "Написать письмо", "pen", "primary"),
       );
     watchScenes($("letters"));
+    media.watch($("letters"), filtered);
   }
   function message(l, signature) {
     const c = find(l.card_id);
@@ -1231,6 +1222,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         return;
       letters = demo ? next.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)) : next;
       letterIndex = new Map(letters.map((l) => [l.id, l]));
+      media.checkLetter(byId);
       if (arrived.length && announce && !demo) directory();
       renderMail();
       warn();
@@ -1322,6 +1314,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       return;
     }
     generation++;
+    media.reset();
     clearTimeout(checkTimer);
     $("toast").hidden = true;
     $("toast").textContent = "";
@@ -1665,18 +1658,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       saveDraft();
     },
     photo(i) {
-      const src = ($("modal").open ? $("sheet") : $("live")).querySelector(`img[data-photo="${i}"]`)?.src;
-      if (!src) return notify("Фото ещё не загружено.");
-      if (!$("modal").open) preview();
-      const section = $("sheet").querySelector(".photos");
-      section.querySelector(".enlarged")?.remove();
-      const img = new Image();
-      img.className = "enlarged";
-      img.src = src;
-      img.alt = "Фотография к письму";
-      img.onclick = () => img.remove();
-      section.append(img);
-      img.onload = () => img.scrollIntoView({ block: "center" });
+      media.openFrom($("modal").open ? $("sheet") : $("live"), Number(i));
     },
     back() {
       const previous = compose.previous;
@@ -1865,6 +1847,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   document.addEventListener("visibilitychange", () => {
     document.body.classList.toggle("away", document.hidden && !!user);
     if (document.hidden && user) {
+      media.close();
       if (showSnippets) {
         showSnippets = false;
         updateSnippets();

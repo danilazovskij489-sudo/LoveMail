@@ -81,6 +81,12 @@ with sync_playwright() as pw:
     page.fill("#body",message)
     page.set_input_files("#photos","premium/gold-cats.webp")
     page.wait_for_selector('#draftState:has-text("зашифрован")')
+    page.click('[data-action=preview]')
+    page.click('#sheet .photos img')
+    page.wait_for_selector("#photoImage:visible")
+    assert page.evaluate('media.size') == 0
+    page.click("#photoClose")
+    page.locator('#sheet [data-action=close]').first.click()
     page.locator("#sealOption").scroll_into_view_if_needed()
     page.screenshot(animations="disabled",path="/tmp/mail-editor.png")
     assert message not in page.evaluate("JSON.stringify(localStorage)")
@@ -103,6 +109,7 @@ with sync_playwright() as pw:
     page.wait_for_selector(".entry.unread")
     page.screenshot(animations="disabled",path="/tmp/mail-inbox.png")
     assert message not in page.inner_text("#letters")
+    assert page.locator("#letters .thumb img, #letters .photoThumb").count()==0
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click("[data-action=read]")
     page.fill("#phrase","incorrect guess")
@@ -115,6 +122,12 @@ with sync_playwright() as pw:
     page.wait_for_selector('#receipt:has-text("Прочитано")')
     page.wait_for_function('document.querySelector("#sheet .photos img")?.naturalWidth===560')
     assert page.evaluate("opened") == 1
+    page.click("#sheet .photos img")
+    page.wait_for_selector("#photoImage:visible")
+    assert page.locator('#photoImage').evaluate('img=>img.naturalWidth===560')
+    assert not page.locator("#photoNext").is_visible()
+    page.click("#photoClose")
+    assert page.locator("#modal").is_visible()
     assert message in page.inner_text("#sheet")
     assert 'Private subject' in page.inner_text("#sheet")
     page.evaluate("window.reads=[]; document.dispatchEvent(new Event('visibilitychange'))")

@@ -504,7 +504,7 @@ input[type="search"] {
 .entry + .entry {
   border-top: 1px solid var(--line);
 }
-.entry > button:first-child:not(.round) {
+.entry > .readEntry {
   flex: 1;
   display: flex;
   min-width: 0;
@@ -770,11 +770,167 @@ dialog .secondary {
   object-fit: cover;
   border-radius: 10px;
 }
-.enlarged {
-  max-width: 100%;
-  max-height: 70vh;
+.photos button {
+  cursor: zoom-in;
+  border-radius: 10px;
+}
+.photoThumb {
+  position: relative;
+  margin-right: 4px;
+  overflow: visible;
+  cursor: zoom-in;
+  gap: 0;
+  isolation: isolate;
+}
+.photoThumb > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.photoThumb.ready > .ico {
+  display: none;
+}
+.photoThumb.ready > .thumb {
+  position: absolute;
+  z-index: 1;
+  width: 44%;
+  bottom: -3px;
+  right: -3px;
+  box-shadow:
+    0 0 0 2px white,
+    0 2px 6px #37132e42;
+  border-radius: 7px;
+}
+.photoThumb:hover > img {
+  filter: brightness(1.06);
+}
+#photoViewer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border-radius: 0;
+  background: #100e14;
+  color: white;
+  animation: none;
+}
+#photoViewer::backdrop {
+  background: #100e14;
+  backdrop-filter: none;
+}
+#photoStage,
+#photoCanvas {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background: #100e14;
+}
+#photoCanvas {
+  touch-action: pan-y pinch-zoom;
+  overflow: hidden;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+#photoImage {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   display: block;
-  margin: 10px auto;
+  cursor: zoom-in;
+  -webkit-user-drag: none;
+}
+#photoCanvas.zoomed {
+  touch-action: none;
+}
+#photoCanvas.zoomed #photoImage {
+  width: 200%;
+  height: 200%;
+  cursor: grab;
+}
+#photoCanvas.zoomed #photoImage:active {
+  cursor: grabbing;
+}
+.photoTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  pointer-events: none;
+}
+#photoStage button,
+#photoCount {
+  color: white;
+  background: #17151cdc;
+  border: 1px solid #ffffff36;
+  border-radius: 32px;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+#photoCount {
+  padding: 7px 15px;
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+#photoStage button {
+  width: 44px;
+  height: 44px;
+}
+#photoStage button:hover {
+  background: #403941ef;
+}
+#photoStage button[aria-pressed="true"] {
+  background: var(--rose);
+}
+#photoZoom[aria-pressed="true"] path {
+  d: path("M10 3a7 7 0 1 1 0 14 7 7 0 1 1 0-14M15 15l6 6M7 10h6");
+}
+#photoExpand[aria-pressed="true"] path {
+  d: path("M4 9H9v-5m6 0v5h5M9 20v-5H4m16 0h-5v5");
+}
+#photoPrev,
+#photoNext {
+  position: absolute;
+  top: calc(50% - 22px);
+}
+#photoPrev {
+  left: max(12px, env(safe-area-inset-left));
+}
+#photoNext {
+  right: max(12px, env(safe-area-inset-right));
+}
+#photoFeedback {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 15px;
+  width: min(55%, 350px);
+}
+#photoStage #photoRetry {
+  width: auto;
+  padding: 0 18px;
+}
+@media (max-width: 640px) {
+  #photoPrev,
+  #photoNext {
+    top: auto;
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
 }
 details {
   margin-top: 15px;
@@ -1228,12 +1384,15 @@ body:has(dialog[open]) main .art g {
     gap: 4px;
     padding: 13px 9px;
   }
-  .entry > button:first-child:not(.round) {
+  .entry > .readEntry {
     gap: 9px;
     position: relative;
   }
   .thumb {
     width: 48px;
+  }
+  .photoThumb {
+    margin-right: 5px;
   }
   .entry time {
     display: none;
