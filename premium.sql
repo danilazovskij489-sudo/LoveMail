@@ -69,5 +69,19 @@ drop policy if exists lm_art_delete on storage.objects;
 create policy lm_art_insert on storage.objects as restrictive for insert to public with check(bucket_id<>'lovemail-4k');
 create policy lm_art_change on storage.objects as restrictive for update to public using(bucket_id<>'lovemail-4k') with check(bucket_id<>'lovemail-4k');
 create policy lm_art_delete on storage.objects as restrictive for delete to public using(bucket_id<>'lovemail-4k');
+-- Приватные иллюстрации для установки без ZIP. Данные вносятся только владельцем.
+-- Вложений и заказов в этой таблице нет. Статус оплаты проверяет та же политика, что в Storage.
+create table if not exists public.lm_card_art (
+  card text primary key check (card in ('gold-cats','gold-rose','gold-polar','gold-sails','gold-sakura')),
+  svg_gzip text not null check (length(svg_gzip) between 100 and 500000 and left(svg_gzip,4)='H4sI'),
+  checksum text not null check (checksum=encode(sha256(decode(svg_gzip,'base64')),'hex'))
+);
+alter table public.lm_card_art enable row level security;
+revoke all on public.lm_card_art from public,anon,authenticated,service_role;
+grant select(card,svg_gzip) on public.lm_card_art to authenticated;
+grant select(card) on public.lm_card_art to service_role;
+drop policy if exists lm_access_illustration on public.lm_card_art;
+create policy lm_access_illustration on public.lm_card_art for select to authenticated
+  using (lovemail_private.lm_view_art(card||'.webp'));
 notify pgrst,'reload schema';
 commit;

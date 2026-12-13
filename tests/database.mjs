@@ -56,6 +56,10 @@ assert.equal((await read()).find((r) => r.id === msg.id).opened_at, null);
 await login(3);
 assert.equal(await open(), null);
 assert.equal((await read()).length, 0);
+const testSource = "H4sI" + "A".repeat(100);
+await db.exec(`reset role; insert into lm_card_art(card,svg_gzip,checksum)
+  values ('gold-cats','${testSource}',encode(sha256(decode('${testSource}','base64')),'hex'))`);
+const images = async () => (await db.query("select card,svg_gzip from lm_card_art")).rows.map((r) => r.card);
 const see = async () =>
   (await db.query("select name from storage.objects order by name")).rows.map((r) => r.name);
 const sendGold = () =>
@@ -65,6 +69,7 @@ const sendGold = () =>
   );
 const own = async () => (await db.query("select lm_my_cards() as card")).rows.map((r) => r.card);
 await login(1);
+assert.deepEqual(await images(), []);
 await assert.rejects(sendGold(), /купите/);
 assert.deepEqual(await see(), [id(1) + "/photo.jpg"]);
 await login(2);
@@ -73,14 +78,17 @@ await db.exec(
   `reset role; insert into lm_orders (buyer,card,provider_id,mode,return_url,status) values ('${id(1)}','gold-cats','test-only','live','http://localhost','paid');`,
 );
 await login(1);
+assert.deepEqual(await images(), ["gold-cats"]);
 await sendGold();
 await sendGold();
 assert.deepEqual(await own(), ["gold-cats"]);
 await login(2);
 assert.deepEqual(await own(), []);
+assert.deepEqual(await images(), ["gold-cats"]);
 assert.equal((await see()).length, 2);
 assert.equal((await db.query("select * from public.lovemail_users()")).rows.length, 2);
 await login(3);
+assert.deepEqual(await images(), []);
 assert.deepEqual(await see(), []);
 assert.deepEqual((await db.query("select * from public.list_registered_users()")).rows, []);
 await db.exec("reset role;update lm_orders set status='refunded'");
@@ -88,5 +96,6 @@ await login(1);
 assert.deepEqual(await own(), []);
 await login(2);
 assert.deepEqual(await see(), [id(1) + "/photo.jpg"]);
+assert.deepEqual(await images(), []);
 await db.close();
 console.log("SQL OK");

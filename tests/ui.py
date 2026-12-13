@@ -5,6 +5,10 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlparse
 import shutil
+import gzip
+import base64
+
+SAMPLE = base64.b64encode(gzip.compress(b'<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="4224"><rect width="100%" height="100%" fill="pink"/></svg>')).decode()
 
 MOCK = """window.supabase={createClient(){
 let owned=[], rows=[{id:'one',sender_email:'a@test.dev',recipient_email:'b@test.dev',user_id:'a',recipient_id:'b',subject:'Письмо',body:'Ваш текст',photos:[{path:'a/photo.jpg'}],card_id:'gold-polar',created_at:'2026-01-02T00:00:00Z'}]
@@ -16,7 +20,7 @@ functions:{async invoke(name,{body}){if(body.action==='status')return {data:{mod
 if(body.action==='buy')owned.push(body.card);
 return {data:{status:owned.includes(body.card)?'paid':'pending'}}}},
 rpc:async name=>({data:name==='lm_my_cards'?owned:name==='lovemail_open'?'2026-01-03T00:00:00Z':[{id:'a',user_id:'a',email:'a@test.dev'}]}),
-from(){return {select(){return this},order(){return this},range(){return {data:rows}},
+from(table){if(table==="lm_card_art")return {select(){return this},eq(k,id){this.id=id;return this},maybeSingle(){return {data:this.id==='gold-cats'?{svg_gzip:'SAMPLE_DATA'}:null}}};return {select(){return this},order(){return this},range(){return {data:rows}},
 insert(row){this.row=row;return this},single(){
 rows.unshift({...this.row,created_at:'2026-01-03T00:00:00Z'});return {data:{id:this.row.id}}}}}}}}"""
 
@@ -31,7 +35,7 @@ def run(browser, demo):
         if url.hostname!='local.test' or '..' in path.parts:
             return r.abort()
         if path.name=='supabase.js' and not demo:
-            return r.fulfill(body=MOCK,content_type='application/javascript')
+            return r.fulfill(body=MOCK.replace("SAMPLE_DATA",SAMPLE),content_type='application/javascript')
         if path.is_file():return r.fulfill(path=path)
         return r.fulfill(status=404)
     p.route('**/*',route)
@@ -57,7 +61,8 @@ def run(browser, demo):
         assert '99' in p.inner_text('#payment')
         assert 'purchase' not in p.url
         p.click('[data-action=buy]')
-        p.wait_for_selector('.fullSize[href]')
+        p.wait_for_selector('.fullSize[href^="blob:"]')
+        p.wait_for_function('document.querySelector("#sheet .foil img").naturalWidth === 3840 && document.querySelector("#sheet .foil img").naturalHeight === 4224')
         p.click('[data-action=choose]')
         p.fill('#to','a@test.dev')
         p.fill('#body','Купленная открытка')

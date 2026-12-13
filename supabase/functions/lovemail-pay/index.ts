@@ -21,6 +21,13 @@ const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY")
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const orders = () => admin.from("lm_orders");
+// Only check the card ID. The artwork itself is read by authorized clients via RLS.
+async function available(card: string) {
+  const { data } = await admin.from("lm_card_art").select("card").eq("card", card).maybeSingle();
+  if (data?.card === card) return true;
+  const { error } = await admin.storage.from("lovemail-4k").info(card + ".webp");
+  return !error;
+}
 async function provider(path: string, body?: object, id?: string) {
   const result = await fetch("https://api.yookassa.ru/v3/payments" + path, {
     method: body ? "POST" : "GET",
@@ -76,8 +83,7 @@ Deno.serve(async (req: Request) => {
     const input = await req.json();
     if (input.action === "status") {
       if (!on || !cards.includes(input.card)) return json({ mode: "off" });
-      const { error } = await admin.storage.from("lovemail-4k").info(input.card + ".webp");
-      return json({ mode: error ? "off" : mode });
+      return json({ mode: (await available(input.card)) ? mode : "off" });
     }
     if (!on) return json({ error: "Продажи пока закрыты." }, 503);
     if (input.type === "notification") {
@@ -128,9 +134,7 @@ Deno.serve(async (req: Request) => {
     }
     if (input.action === "check") return json({ status: "pending" });
     if (input.mode !== mode || !origins.includes(input.returnUrl)) return json({}, 400);
-    // Fail closed until the actual private file has been uploaded.
-    const { error: missing } = await admin.storage.from("lovemail-4k").info(card + ".webp");
-    if (missing) return json({ error: "Открытка пока недоступна." });
+    if (!(await available(card))) return json({ error: "Открытка пока недоступна." });
     if (!order) {
       const inserted = await orders()
         .insert({ buyer: user.id, card, mode, return_url: input.returnUrl })

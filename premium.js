@@ -42,6 +42,54 @@ export function foil(c, mini = false) {
       ).join("");
   return `<span class="art foil ${c.id}"><img loading="lazy" decoding="async" width="560" height="616" src="./premium/${c.id}.webp" alt="${c.name}">${lights}</span>`;
 }
+// Artwork comes from a read-only table with the same access policy as Storage.
+// Render in an image context, never inject SVG into the document.
+async function render4k(encoded) {
+  const packed = Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0));
+  const svg = await new Response(
+    new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")),
+  ).blob();
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  const canvas = document.createElement("canvas");
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    canvas.width = 3840;
+    canvas.height = 4224;
+    canvas.getContext("2d", { alpha: false }).drawImage(img, 0, 0, canvas.width, canvas.height);
+    const file = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.97));
+    if (!file) throw Error("Памяти устройства недостаточно для 4K.");
+    return file;
+  } finally {
+    canvas.width = canvas.height = 0;
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function originalURL(client, card, anchor) {
+  if (typeof DecompressionStream !== "undefined") {
+    const { data } = await client.from("lm_card_art").select("svg_gzip").eq("card", card).maybeSingle();
+    if (data?.svg_gzip) {
+      if (!anchor.isConnected) return;
+      const file = await render4k(data.svg_gzip);
+      if (!anchor.isConnected) return;
+      const url = URL.createObjectURL(file);
+      const cleanup = new MutationObserver(() => {
+        if (anchor.isConnected) return;
+        cleanup.disconnect();
+        URL.revokeObjectURL(url);
+      });
+      cleanup.observe(document.body, { childList: true, subtree: true });
+      return url;
+    }
+  }
+  // Existing projects may supply WebP originals in private Storage instead.
+  const { data, error } = await client.storage.from("lovemail-4k").createSignedUrl(card + ".webp", 1800);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 export async function showOriginal(client, container, c) {
   if (!paidCard(c) || !client) return;
   const img = container.querySelector(".foil img");
@@ -51,11 +99,10 @@ export async function showOriginal(client, container, c) {
   link.textContent = "Загружаем 4K…";
   img.closest(".paper").append(link);
   try {
-    const { data, error } = await client.storage.from("lovemail-4k").createSignedUrl(c.id + ".webp", 1800);
-    if (error) throw error;
-    if (!img.isConnected) return;
+    const url = await originalURL(client, c.id, link);
+    if (!url || !img.isConnected) return;
     const full = new Image();
-    full.src = data.signedUrl;
+    full.src = url;
     await full.decode();
     if (!img.isConnected) return;
     img.src = full.src;
@@ -64,7 +111,15 @@ export async function showOriginal(client, container, c) {
     link.rel = "noopener noreferrer";
     link.textContent = "Открыть 4K ↗";
   } catch {
-    link.textContent = "4K недоступно · превью";
+    const retry = document.createElement("button");
+    retry.className = "fullSize";
+    retry.type = "button";
+    retry.textContent = "Повторить загрузку 4K";
+    retry.onclick = () => {
+      retry.remove();
+      showOriginal(client, container, c);
+    };
+    link.replaceWith(retry);
   }
 }
 export async function requestPayment(client, action, card, mode) {
