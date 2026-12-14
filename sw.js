@@ -1,4 +1,4 @@
-const CACHE = "lovemail-postcards-v7";
+const CACHE = "lovemail-postcards-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -49,7 +49,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
   event.respondWith(
-    fetch(request).catch(async () => {
+    fetch(request, { cache: "no-store" }).catch(async () => {
       const cache = await caches.open(CACHE);
       return (
         (await cache.match(request)) ||
