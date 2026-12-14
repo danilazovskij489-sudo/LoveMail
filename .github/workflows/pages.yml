@@ -20,12 +20,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Check JavaScript and encryption before publishing
         run: |
-          node --experimental-default-type=module --check app.js
-          node --experimental-default-type=module --check privacy.js
+          node --check app.js
+          node --check privacy.js
           node --check sw.js
-          node --experimental-default-type=module tests/privacy.mjs
+          node tests/privacy.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
