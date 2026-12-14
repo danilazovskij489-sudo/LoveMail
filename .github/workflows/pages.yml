@@ -20,6 +20,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Check JavaScript and encryption before publishing
+        run: |
+          node --experimental-default-type=module --check app.js
+          node --experimental-default-type=module --check privacy.js
+          node --check sw.js
+          node --experimental-default-type=module tests/privacy.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
