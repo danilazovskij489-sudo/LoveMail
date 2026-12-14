@@ -1542,7 +1542,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         if (form.isConnected) notify(authMsg(e));
       } finally {
         const field = form.querySelector("#password");
-        if (field) { field.value = ""; field.type = "password"; }
+        if (field) {
+          field.value = "";
+          field.type = "password";
+          const toggle = form.querySelector('[data-action="reveal"]');
+          toggle?.setAttribute("aria-pressed", "false");
+          toggle?.setAttribute("aria-label", "Показать пароль");
+        }
         submit.disabled = false;
         submit.textContent = submitLabel;
       }
