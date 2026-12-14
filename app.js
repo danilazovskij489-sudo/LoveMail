@@ -586,8 +586,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       submit.disabled = true;
       submit.textContent = "Открываем…";
       try {
+        const g = generation;
         const clear = await unsealLetter(letter, $("phrase").value);
-        if (!form.isConnected) return;
+        if (!form.isConnected || document.hidden || g !== generation) return;
         if (byId(letter.id)?.body !== letter.body) {
           close();
           notify("Письмо больше недоступно.");
@@ -1475,8 +1476,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       ${
         link
           ? ""
-          : `<div class="row"><label for="password">${signup || reset ? "Пароль · от 6 символов" : "Пароль"}</label>${mode === "login" ? btn("forgot", "Забыли пароль?", "", "link") : ""}</div>
-      <div class="passwordField"><input id="password" name="password" type="password" required ${signup || reset ? 'minlength="6"' : ""} autocomplete="${signup || reset ? "new-password" : "current-password"}">
+          : `<div class="row"><label for="password">${signup || reset ? "Пароль · от 12 символов" : "Пароль"}</label>${mode === "login" ? btn("forgot", "Забыли пароль?", "", "link") : ""}</div>
+      <div class="passwordField"><input id="password" name="password" type="password" required ${signup || reset ? 'minlength="12"' : ""} autocomplete="${signup || reset ? "new-password" : "current-password"}">
       <button class="round" type="button" data-action="reveal" aria-label="Показать пароль" aria-pressed="false">${icon("eye")}</button></div>`
       }
       ${reset ? "" : `<label class="remember"><input id="remember" type="checkbox" ${remember ? "checked" : ""}>Запомнить почту на этом устройстве</label>`}
@@ -1500,6 +1501,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       const email = $("email")?.value.trim();
       const password = $("password")?.value;
       const saveAddress = $("remember")?.checked;
+      if ((signup || reset) && Array.from(password || "").length < 12)
+        return notify("Новый пароль должен содержать не менее 12 символов.");
       const submit = form.querySelector('[type="submit"]');
       if (submit.disabled) return;
       submit.disabled = true;
@@ -1538,6 +1541,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       } catch (e) {
         if (form.isConnected) notify(authMsg(e));
       } finally {
+        const field = form.querySelector("#password");
+        if (field) { field.value = ""; field.type = "password"; }
         submit.disabled = false;
         submit.textContent = submitLabel;
       }
@@ -1860,13 +1865,20 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
         updateSnippets();
         renderMail();
       }
-      if (activeLetter && isSealed(byId(activeLetter))) close();
+      if ($("unlock") || (activeLetter && isSealed(byId(activeLetter)))) close();
       if ($("phrase")?.type === "text") actions.revealPhrase();
+      if ($("password")?.type === "text") actions.reveal();
       if ($("search").value) {
         $("search").value = "";
         renderMail();
       }
     } else if (user) refresh(true);
+  });
+  // Prevent a pending unlock or a restored page from displaying decrypted letters.
+  window.addEventListener("pagehide", () => {
+    if ($("unlock") || (activeLetter && isSealed(byId(activeLetter)))) close();
+    if ($("phrase")?.type === "text") actions.revealPhrase();
+    if ($("password")?.type === "text") actions.reveal();
   });
   if (demo) login(demos.find((u) => u.id === read("love_profile")) || demos[0], true);
   else {
