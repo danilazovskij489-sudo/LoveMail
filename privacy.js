@@ -53,12 +53,16 @@ const context = (l) =>
 const imageTypes = new Set(["image/png", "image/webp", "image/jpeg", "image/gif"]);
 
 export async function sealLetter(row, phrase, files, upload) {
+  if (typeof phrase !== "string" || Array.from(phrase.trim().normalize("NFC")).length < 12 || phrase.length > 160)
+    throw Error("Используйте отдельный пароль от 12 до 160 символов.");
+  if (!Array.isArray(files) || files.length > 5) throw Error("Не более пяти фотографий.");
   const salt = random(16),
     key = await letterKey(phrase, salt),
     ctx = context(row);
   const photos = [];
   for (const { file } of files) {
-    if (!file || !imageTypes.has(file.type)) throw Error("Заново прикрепите фотографию.");
+    if (!file || !imageTypes.has(file.type) || file.size > 5242880)
+      throw Error("Допустимы только фотографии до 5 МБ.");
     const path = row.user_id + "/" + crypto.randomUUID() + ".bin";
     const bytes = await encrypt(key, ctx + ":" + path, await file.arrayBuffer());
     await upload(path, new Blob([bytes], { type: "application/octet-stream" }));
@@ -74,6 +78,8 @@ export async function sealLetter(row, phrase, files, upload) {
 }
 
 export async function unsealLetter(row, phrase) {
+  if (typeof phrase !== "string" || !phrase || phrase.length > 160 || !Array.isArray(row?.photos) || row.photos.length > 5)
+    throw Error();
   const [version, salt, cipher, ...extra] = row.body.split(".");
   if (version !== "LM1" || extra.length || !cipher) throw Error();
   const key = await letterKey(phrase, from64(salt)),
@@ -93,6 +99,7 @@ export async function unsealLetter(row, phrase) {
     return {
       path,
       async unlock(blob) {
+        if (blob.size < 28 || blob.size > 5242908) throw Error();
         return new Blob([await decrypt(key, ctx + ":" + path, new Uint8Array(await blob.arrayBuffer()))], {
           type,
         });
